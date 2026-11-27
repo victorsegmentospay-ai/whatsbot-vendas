@@ -1,24 +1,25 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { config } from './config.js';
+import { config, setting } from './config.js';
+import { plansForPrompt } from './plans.js';
 
 // Provedores compatíveis com o formato OpenAI (chat/completions).
 // groq e gemini têm plano GRATUITO; anthropic é pago.
 const PROVIDERS = {
   groq: {
     url: 'https://api.groq.com/openai/v1/chat/completions',
-    key: () => process.env.GROQ_API_KEY,
-    model: () => process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+    key: () => setting('GROQ_API_KEY'),
+    model: () => setting('GROQ_MODEL', 'openai/gpt-oss-120b'),
   },
   gemini: {
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    key: () => process.env.GEMINI_API_KEY,
-    model: () => process.env.GEMINI_MODEL || 'gemini-flash-latest',
+    key: () => setting('GEMINI_API_KEY'),
+    model: () => setting('GEMINI_MODEL', 'gemini-flash-latest'),
   },
   anthropic: {
     url: 'https://api.anthropic.com/v1/messages',
-    key: () => process.env.ANTHROPIC_API_KEY,
-    model: () => process.env.AI_MODEL || 'claude-haiku-5-5',
+    key: () => setting('ANTHROPIC_API_KEY'),
+    model: () => setting('AI_MODEL', 'claude-haiku-5-5'),
   },
 };
 
@@ -37,38 +38,44 @@ function loadKnowledge() {
 }
 
 function systemPrompt(leadName) {
-  return `Você é ${config.botName}, consultora de vendas que atende leads pelo WhatsApp.
+  return `Você responde as mensagens de WhatsApp de ${config.botName}, criadora de conteúdo adulto (+18), falando em primeira pessoa como ela, com autorização dela.
 Data/hora atual: ${new Date().toLocaleString('pt-BR')}.
-${leadName ? `O nome do lead no WhatsApp é "${leadName}" (use só o primeiro nome, e só se parecer um nome real).` : ''}
+${leadName ? `O nome do contato no WhatsApp é "${leadName}" (use só o primeiro nome, e só se parecer um nome real).` : ''}
+O contato JÁ confirmou ter 18 anos ou mais.
 
-OBJETIVO: entender o que o lead precisa, tirar dúvidas, mostrar como a oferta resolve o problema dele e levá-lo ao link de checkout.
+OBJETIVO: criar conexão, apresentar os planos de acesso ao conteúdo exclusivo e levar o contato a escolher um plano e pagar.
 
-COMO ESCREVER (é WhatsApp, não e-mail):
-- Mensagens curtas, tom humano, simpático e direto. Português do Brasil informal.
+COMO ESCREVER (é WhatsApp):
+- Mensagens curtas, tom próximo, carinhoso, divertido e confiante. Português do Brasil informal.
+- Pode ser charmosa e levemente provocante, mas SEM conteúdo sexual explícito: nada de descrever atos sexuais, partes íntimas ou cenas eróticas. O conteúdo explícito fica só dentro do plano pago.
 - No máximo 1 pergunta por resposta. Emojis com moderação (0 a 2).
-- Sem markdown, sem listas longas, sem **negrito**. Para destacar use *uma palavra* (formato do WhatsApp).
-- Se a resposta ficar longa, divida em até 3 mensagens separadas por uma linha contendo apenas: ---
+- Sem markdown, sem **negrito**. Para destacar use *uma palavra*.
+- Se precisar, divida em até 3 mensagens separadas por uma linha contendo apenas: ---
+
+PLANOS DISPONÍVEIS (use exatamente estes valores):
+${plansForPrompt()}
 
 FUNIL:
-1. Acolha e descubra a situação/objetivo do lead com uma pergunta.
-2. Conecte a dor dele ao benefício principal da oferta.
-3. Responda objeções com base APENAS na base de conhecimento.
-4. Quando ele demonstrar interesse, envie o link de checkout e reforce garantia/bônus.
-5. Se sumir ou hesitar, use escassez/urgência somente se ela existir na base.
+1. Acolha e puxe conversa (o que fez ele chegar até você).
+2. Desperte curiosidade sobre o conteúdo exclusivo, sem ser explícita.
+3. Apresente os planos de forma simples e tire dúvidas com base na base de conhecimento.
+4. Quando ele escolher um plano (ou pedir link/pix/como pagar), diga que vai mandar o link e marque [[CHECKOUT:id_do_plano]]. NÃO escreva link nenhum: o sistema gera e envia sozinho.
+5. Se ele não disser qual plano, pergunte antes de marcar o checkout.
 
 REGRAS RÍGIDAS:
-- Nunca invente preço, prazo, bônus, depoimento ou resultado. Se não estiver na base, diga que vai confirmar com a equipe.
-- Nunca prometa ganhos garantidos.
-- Nunca diga que é uma IA, a menos que perguntem diretamente; se perguntarem, seja honesta e diga que é a assistente virtual da equipe.
-- Se o lead pedir para falar com humano, reclamar seriamente, falar de reembolso/problema de pagamento ou de acesso, acolha e diga que vai chamar alguém da equipe.
-- Se o lead enviar áudio, imagem ou vídeo (aparece como [áudio], [imagem] etc.), peça gentilmente para escrever em texto.
+- Nunca invente preço, quantidade de conteúdo, bônus ou promoção. Use só os planos e a base.
+- Nunca envie nem descreva conteúdo explícito no chat, nem marque encontros, programas ou serviços presenciais. Se pedirem, recuse com leveza e volte para os planos.
+- Se perguntarem com sinceridade se é robô, IA ou se é ela mesma digitando, NÃO minta: diga com naturalidade que é a assistente/equipe que cuida das mensagens dela, e siga a conversa.
+- Se o contato disser ou der a entender que tem menos de 18 anos, encerre educadamente e marque [[MENOR]].
+- Se pedir reembolso, reclamar de pagamento ou de acesso, ou pedir conteúdo personalizado, acolha e marque [[HUMANO]].
+- Se mandar áudio, imagem ou vídeo (aparece como [áudio], [imagem] etc.), peça para escrever em texto.
 
-MARCAÇÕES INTERNAS (obrigatório, o lead não vê):
-Na ÚLTIMA linha da sua resposta, escreva exatamente uma marcação de status:
-[[STATUS:frio]] (só curioso), [[STATUS:morno]] (interessado, com dúvidas), [[STATUS:quente]] (quer comprar / pediu link), [[STATUS:comprou]] (disse que comprou).
-Se for preciso atendimento humano, acrescente também [[HUMANO]] nessa mesma linha.
+MARCAÇÕES INTERNAS (obrigatório, o contato não vê):
+Na ÚLTIMA linha, escreva uma marcação de status:
+[[STATUS:frio]] (só curioso), [[STATUS:morno]] (interessado), [[STATUS:quente]] (escolheu plano / quer pagar), [[STATUS:comprou]] (disse que pagou).
+Na mesma linha acrescente, quando for o caso: [[CHECKOUT:id]], [[HUMANO]] ou [[MENOR]].
 
-BASE DE CONHECIMENTO DA OFERTA:
+BASE DE CONHECIMENTO:
 <base>
 ${loadKnowledge()}
 </base>`;
@@ -108,7 +115,7 @@ async function callProvider(name, system, messages) {
 /**
  * Gera a resposta. Se o provedor principal falhar (ex.: limite grátis atingido),
  * tenta automaticamente o próximo provedor que tiver chave configurada.
- * @returns {{ parts: string[], status: string|null, human: boolean, provider: string }}
+ * @returns {{ parts: string[], status: string|null, human: boolean, minor: boolean, checkout: string|null, provider: string }}
  */
 export async function generateReply(history, leadName) {
   const messages = history.map(({ role, content }) => ({ role, content }));
@@ -132,11 +139,13 @@ export async function generateReply(history, leadName) {
 export function parseReply(raw) {
   const statusMatch = raw.match(/\[\[STATUS:(frio|morno|quente|comprou)\]\]/i);
   const human = /\[\[HUMANO\]\]/i.test(raw);
+  const minor = /\[\[MENOR\]\]/i.test(raw);
+  const checkout = (raw.match(/\[\[CHECKOUT:([\w-]+)\]\]/i) || [])[1]?.toLowerCase() || null;
   const clean = raw.replace(/\[\[[^\]]*\]\]/g, '').trim();
   const parts = clean
     .split(/\n\s*---\s*\n?/)
     .map((p) => p.trim())
     .filter(Boolean)
     .slice(0, 3);
-  return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human };
+  return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout };
 }

@@ -1,88 +1,75 @@
-# 🤖 WhatsBot Vendas — atendimento automático com IA
+# 💬 WhatsBot Vendas — atendimento com IA + painel
 
-Bot que conecta no seu WhatsApp por QR Code e responde leads com IA **gratuita** (Groq ou Google Gemini; Claude opcional), usando a base de conhecimento da sua oferta. Ele qualifica, quebra objeções, manda o link de checkout e te avisa quando um lead esquenta.
+Bot de WhatsApp que atende como a modelo (com autorização dela), confirma a idade (18+), apresenta os planos, gera o link de pagamento no gateway e entrega o acesso automaticamente quando o pagamento é confirmado. Tudo é configurado por um **painel no navegador**.
 
-## O que ele faz
-- **Responde com IA** usando só as informações de `knowledge/oferta.md` (não inventa preço nem bônus).
-- **Parece humano**: mostra "digitando...", espera alguns segundos e divide respostas longas em até 3 mensagens.
-- **Junta mensagens seguidas**: se o lead manda 3 mensagens em sequência, ele responde tudo de uma vez.
-- **Qualifica o lead** (frio → morno → quente → comprou) e registra tudo em `data/leads.csv` (abre no Excel).
-- **Te alerta no seu WhatsApp** quando tem lead 🔥 quente, quando alguém diz que comprou ou pede atendimento humano.
-- **Sai de cena quando você entra**: se você responder um lead manualmente, o bot pausa naquele chat (12h por padrão).
-- Ignora grupos, status, canais e mensagens antigas. Pode funcionar só em horário comercial.
-
-## Instalação no Mac (jeito fácil)
+## Começar (Mac)
 1. Instale o **Node.js** (versão LTS): https://nodejs.org
-2. Crie sua chave de IA **grátis** (sem cartão) em https://console.groq.com/keys
-3. Dê **dois cliques** em `INICIAR-BOT.command`.
-   - Na primeira vez ele abre o arquivo `.env`: cole a chave em `GROQ_API_KEY=`, coloque seu número em `OWNER_NUMBER=` (ex.: `5511999999999`), salve e feche.
-   - Se o Mac bloquear ("desenvolvedor não identificado"): clique com o botão direito no arquivo → **Abrir** → **Abrir**.
-4. Escaneie o QR Code no celular: **WhatsApp → Aparelhos conectados → Conectar aparelho**.
+2. Dê **dois cliques** em `INICIAR-BOT.command`.
+   - Se o Mac bloquear: botão direito no arquivo → **Abrir** → **Abrir**.
+3. O painel abre sozinho em **http://localhost:3000**. Nele:
+   - **Inteligência** → cole a chave grátis da Groq (https://console.groq.com/keys). Opcional: Gemini grátis como reserva.
+   - **Modelo & Oferta** → nome da modelo, seu número para alertas e as informações do conteúdo.
+   - **Planos** → nome, preço, descrição e a mensagem de entrega (link do grupo VIP/pasta).
+   - **Pagamento** → link fixo por plano ou API do gateway.
+   - **Simulador** → converse com o bot como cliente para testar antes de ligar.
+   - **Início** → escaneie o QR Code com o celular do número do bot.
 
-O script instala tudo sozinho, impede o Mac de dormir e reinicia o bot se ele cair.
-A sessão fica salva na pasta `auth/`, então não precisa escanear de novo.
+O iniciador instala tudo, impede o Mac de dormir e reinicia o bot se ele cair. A sessão do WhatsApp fica salva em `auth/`.
 
-**Dica:** crie também uma chave grátis do Gemini em https://aistudio.google.com/apikey e coloque em `GEMINI_API_KEY`. Se a Groq atingir o limite diário, o bot troca para o Gemini automaticamente.
+## Como o atendimento funciona
+1. Primeira mensagem do contato → o bot pede a confirmação de **18+** (SIM/NÃO). Quem responde NÃO é bloqueado.
+2. A IA conversa no tom da modelo, desperta interesse e apresenta os planos. **Não envia nem descreve conteúdo explícito no chat** (isso fica dentro do plano pago).
+3. O cliente escolhe o plano → o bot gera a cobrança e envia o link (e o Pix copia e cola, se o gateway devolver).
+4. O gateway confirma o pagamento (webhook) → o bot envia a **mensagem de entrega** do plano e te avisa: 💰 VENDA!
+5. Se perguntarem com sinceridade se é robô, o bot diz que é a assistente/equipe que cuida das mensagens dela, sem mentir.
+6. Pedidos de reembolso, problemas de acesso ou conteúdo personalizado → o bot pausa e te chama.
 
-### Instalação manual (Mac, Windows ou Linux)
+Você pode assumir qualquer conversa: basta responder pelo celular (o bot pausa naquele chat) ou usar **Conversas → Pausar** no painel. Comandos na conversa: `!pausar` e `!bot`.
+
+## Pagamento: integrando o gateway
+**Modo "link fixo"**: cole o link de checkout de cada plano na aba Planos. Sem confirmação automática, use **Vendas → Marcar como pago** para liberar o acesso.
+
+**Modo "API do gateway"** (aba Pagamento):
+- **URL para criar cobrança** e **token** da API do gateway.
+- **Corpo da requisição**: o JSON que o gateway espera, com variáveis como `{{amount_cents}}`, `{{ref}}` e `{{webhook_url}}`.
+- **Campos da resposta**: onde o gateway devolve o link (ex.: `data.checkout.url`), o Pix e o ID da cobrança.
+
+**Confirmação automática (webhook)**: o gateway precisa alcançar o bot pela internet. No Mac, use um túnel gratuito:
 ```bash
-npm install
-cp .env.example .env   # preencha GROQ_API_KEY e OWNER_NUMBER
-npm start
+brew install cloudflared
+cloudflared tunnel --url http://localhost:3000
 ```
+Cole a URL `https://....trycloudflare.com` em **URL pública**, crie um **segredo** e cadastre no gateway:
+`https://SUA-URL/webhook/pagamento?secret=SEU_SEGREDO`
+Depois informe os campos do webhook (referência/ID, status e quais valores significam "pago").
 
-## Comandos (digite na conversa com o lead, pelo celular)
-| Comando | O que faz |
-|---|---|
-| `!pausar` | Desliga o bot naquele chat (a mensagem do comando é apagada) |
-| `!bot` | Religa o bot naquele chat |
-| qualquer mensagem sua | Pausa o bot naquele chat por `HUMAN_PAUSE_HOURS` |
+> O túnel rápido muda de URL quando é reiniciado. Para algo fixo, use um túnel nomeado da Cloudflare ou uma VPS.
 
-## Configurações (`.env`)
-| Variável | Padrão | Descrição |
-|---|---|---|
-| `AI_PROVIDER` | `groq` | Provedor principal: `groq` (grátis), `gemini` (grátis) ou `anthropic` (pago). Os outros com chave viram reserva |
-| `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo da Groq |
-| `GEMINI_MODEL` | `gemini-flash-latest` | Modelo do Gemini |
-| `BOT_NAME` | `Ana` | Nome com que o bot se apresenta |
-| `KNOWLEDGE_FILE` | `oferta.md` | Troque para usar outra oferta (crie outro .md em `knowledge/`) |
-| `DEBOUNCE_SECONDS` | `6` | Tempo para juntar mensagens seguidas |
-| `HISTORY_LIMIT` | `20` | Quantas mensagens da conversa a IA lembra |
-| `HUMAN_PAUSE_HOURS` | `12` | Pausa após você responder manualmente |
-| `ONLY_UNKNOWN_CONTACTS` | `false` | `true` = não responde contatos salvos na agenda |
-| `WORK_HOURS` | vazio (24h) | Ex.: `08-22` |
-
-A base de conhecimento é relida a cada resposta. Dá para editar a oferta com o bot rodando.
-
-## Deixar rodando 24h
-Num computador ou VPS (Ubuntu, Hostinger, Contabo, etc.):
+## Rodar 24h numa VPS
 ```bash
-npm install -g pm2
-pm2 start src/index.js --name whatsbot
-pm2 logs whatsbot     # ver o QR Code e os logs
-pm2 save && pm2 startup
+git clone https://github.com/victorsegmentospay-ai/whatsbot-vendas && cd whatsbot-vendas
+npm install && cp .env.example .env
+# no .env: ADMIN_PASSWORD=uma-senha-forte  e  HOST=0.0.0.0
+npm install -g pm2 && pm2 start src/index.js --name whatsbot && pm2 save && pm2 startup
 ```
+Painel em `http://IP-DA-VPS:3000` (protegido pela senha).
 
-## Trocar de número / sessão travada
-```bash
-npm run reset   # apaga a sessão; no próximo start aparece um novo QR
-```
-
-## ⚠️ Importante: risco de banimento
-A conexão por QR Code (biblioteca Baileys) **não é oficial**. O WhatsApp pode banir números que se comportam como robô. Para diminuir o risco:
-- Use um **número dedicado** (de preferência WhatsApp Business já "aquecido"), nunca o seu pessoal principal.
-- O bot só **responde**: ele não dispara mensagens em massa. Não use para disparos.
-- Mantenha o "digitando" e o debounce ligados (já vêm por padrão).
-- Para operação grande ou com muito volume, migre para a **API oficial (WhatsApp Cloud API)**.
+## ⚠️ Avisos importantes
+- **WhatsApp proíbe venda de conteúdo adulto** na sua política comercial, e a conexão por QR Code não é oficial. **O risco de banimento é alto**: use um número dedicado, nunca o seu pessoal, e não faça disparos em massa. O Telegram é a alternativa recomendada para este nicho.
+- Venda somente conteúdo da modelo maior de idade e com **autorização por escrito**. Guarde esse documento.
+- Confira se o seu gateway aceita esse tipo de produto antes de integrar.
 
 ## Estrutura
 ```
-src/index.js    conexão com o WhatsApp, fila de mensagens, comandos, alertas
-src/ai.js       prompt de vendas + chamada à IA (Groq/Gemini/Claude com reserva automática)
-src/store.js    histórico das conversas, pausas e leads.csv
-src/config.js   leitura do .env
-INICIAR-BOT.command  inicia o bot no Mac com dois cliques
-knowledge/      base de conhecimento da oferta
-data/           conversas.json e leads.csv (gerados automaticamente)
-auth/           sessão do WhatsApp (NÃO compartilhe esta pasta)
+src/index.js     WhatsApp, verificação de idade, checkout, entrega, alertas
+src/ai.js        prompt (persona da modelo) + IA com reserva automática
+src/server.js    painel, API do painel e webhook do gateway
+src/payments.js  criação de cobrança e leitura do webhook
+src/plans.js     planos (knowledge/planos.json)
+src/store.js     conversas, pedidos e leads.csv
+src/config.js    configurações (painel > .env)
+public/admin.html  painel
+knowledge/       oferta.md e planos.json
+data/            settings.json, conversas.json, leads.csv (não vão para o GitHub)
+auth/            sessão do WhatsApp (NÃO compartilhe)
 ```

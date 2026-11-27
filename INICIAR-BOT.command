@@ -9,19 +9,15 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-if [ ! -f .env ]; then
-  cp .env.example .env
-  echo "📝 Criei o arquivo .env. Cole sua GROQ_API_KEY (grátis em https://console.groq.com/keys), salve e feche."
-  open "https://console.groq.com/keys"
-  open -e .env
-  read -n 1 -s -r -p "Depois de salvar o .env, pressione qualquer tecla para continuar..."
-  echo
-fi
+[ -f .env ] || cp .env.example .env
 
 if [ ! -d node_modules ]; then
   echo "📦 Instalando dependências (só na primeira vez)..."
   npm install --no-fund --no-audit || { read -n 1 -s -r -p "Erro na instalação. Pressione uma tecla..."; exit 1; }
 fi
+
+# Abre o painel no navegador
+(sleep 5; open "http://localhost:3000") &
 
 # Impede o Mac de dormir enquanto o bot roda
 caffeinate -dimsu -w $$ &

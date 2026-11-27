@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel do Bot</title>
+<style>
+  :root{--bg:#0d0b10;--panel:#16131b;--panel2:#1d1924;--line:#2a2433;--text:#efeaf4;--muted:#9a90a8;--accent:#ff4f8b;--accent2:#ff8a5c;--ok:#3ddc97;--warn:#ffc94d;--bad:#ff5c6c;--r:14px}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  a{color:var(--accent)}
+  .app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin:0 8px 24px}
+  .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:18px}
+  nav button{all:unset;display:flex;gap:10px;align-items:center;width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;color:var(--muted);cursor:pointer;margin-bottom:2px}
+  nav button:hover{background:var(--panel2);color:var(--text)}
+  nav button.on{background:linear-gradient(90deg,rgba(255,79,139,.18),rgba(255,79,139,.04));color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+  .conn{margin:22px 8px 0;padding:12px;border-radius:12px;background:var(--panel2);font-size:12px;color:var(--muted)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--muted)}
+  .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+  main{padding:30px 34px 80px;max-width:1100px}
+  h1{font-size:24px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 24px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:18px}
+  .card h3{margin:0 0 14px;font-size:15px}
+  .grid{display:grid;gap:14px}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600;letter-spacing:.02em}
+  input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+  textarea{min-height:120px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+  .hint{font-size:12px;color:var(--muted);margin-top:5px}
+  .btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;font-weight:600;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+  .btn:hover{filter:brightness(1.08)}.btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.btn.sm{padding:6px 10px;font-size:12px}
+  .btn.danger{background:transparent;color:var(--bad);border:1px solid rgba(255,92,108,.4)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .stat b{display:block;font-size:26px;margin-top:4px}.stat span{color:var(--muted);font-size:12px}
+  .qrbox{display:flex;gap:24px;align-items:center}
+  .qrbox img{background:#fff;padding:10px;border-radius:12px;width:260px;height:260px}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:700;background:var(--panel2);color:var(--muted)}
+  .pill.quente,.pill.pago{background:rgba(61,220,151,.15);color:var(--ok)}.pill.comprou{background:rgba(61,220,151,.15);color:var(--ok)}
+  .pill.morno,.pill.pendente{background:rgba(255,201,77,.14);color:var(--warn)}.pill.bloqueado{background:rgba(255,92,108,.15);color:var(--bad)}
+  .plan{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+  .chatwrap{display:grid;grid-template-columns:320px 1fr;gap:16px}
+  .list{max-height:560px;overflow:auto}
+  .citem{padding:10px 12px;border-radius:10px;cursor:pointer;border:1px solid transparent}
+  .citem:hover{background:var(--panel2)}.citem.on{border-color:var(--accent);background:var(--panel2)}
+  .citem small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .msgs{display:flex;flex-direction:column;gap:8px;max-height:480px;overflow:auto;padding:6px}
+  .b{max-width:78%;padding:9px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
+  .b.user{background:var(--panel2);align-self:flex-start;border-bottom-left-radius:4px}
+  .b.assistant{background:linear-gradient(135deg,rgba(255,79,139,.85),rgba(255,138,92,.85));align-self:flex-end;border-bottom-right-radius:4px}
+  .b.sys{align-self:center;background:none;color:var(--muted);font-size:12px}
+  .toast{position:fixed;bottom:22px;right:22px;background:var(--panel2);border:1px solid var(--line);padding:12px 16px;border-radius:12px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
+  .toast.show{opacity:1;transform:none}.toast.err{border-color:var(--bad)}
+  .sec{display:none}.sec.on{display:block}
+  .empty{color:var(--muted);text-align:center;padding:30px}
+  @media (max-width:860px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.g2,.g3,.g4,.chatwrap{grid-template-columns:1fr}.qrbox{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><div class="logo">💬</div><span id="brandName">Painel do Bot</span></div>
+    <nav id="nav">
+      <button data-s="inicio" class="on">🏠 Início</button>
+      <button data-s="oferta">💋 Modelo &amp; Oferta</button>
+      <button data-s="planos">💎 Planos</button>
+      <button data-s="pagamento">💳 Pagamento</button>
+      <button data-s="ia">🧠 Inteligência</button>
+      <button data-s="conversas">💬 Conversas</button>
+      <button data-s="vendas">💰 Vendas</button>
+      <button data-s="simulador">🧪 Simulador</button>
+      <button data-s="config">⚙️ Configurações</button>
+    </nav>
+    <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">Carregando…</span></div>
+  </aside>
+
+  <main>
+    <!-- INÍCIO -->
+    <section class="sec on" id="s-inicio">
+      <h1>Início</h1><p class="sub">Visão geral do bot e conexão com o WhatsApp.</p>
+      <div class="grid g4" style="margin-bottom:18px">
+        <div class="stat"><span>Conversas</span><b id="stChats">0</b></div>
+        <div class="stat"><span>Leads quentes</span><b id="stHot">0</b></div>
+        <div class="stat"><span>Vendas pagas</span><b id="stPaid">0</b></div>
+        <div class="stat"><span>Faturamento</span><b id="stRev">R$ 0</b></div>
+      </div>
+      <div class="card">
+        <h3>Conexão com o WhatsApp</h3>
+        <div class="qrbox">
+          <img id="qrImg" alt="QR Code" style="display:none">
+          <div>
+            <p id="qrMsg" style="margin:0 0 8px;font-size:15px">Carregando…</p>
+            <p class="hint" id="qrHint">No celular: WhatsApp → Aparelhos conectados → Conectar aparelho.</p>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="checklist"><h3>Checklist</h3><div id="checkItems"></div></div>
+    </section>
+
+    <!-- OFERTA -->
+    <section class="sec" id="s-oferta">
+      <h1>Modelo &amp; Oferta</h1><p class="sub">Tudo que o bot sabe sobre a modelo e o conteúdo. Ele só afirma o que estiver aqui.</p>
+      <div class="card">
+        <div class="grid g2">
+          <div><label>Nome que aparece no bot (nome da modelo)</label><input data-k="BOT_NAME" placeholder="Ex.: Bia Santos"></div>
+          <div><label>Seu número para alertas de venda (com DDI)</label><input data-k="OWNER_NUMBER" placeholder="5511999999999"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Base de conhecimento</h3>
+        <textarea id="oferta" style="min-height:420px"></textarea>
+        <p class="hint">Descreva o conteúdo sem termos explícitos. Preços e links ficam na aba Planos.</p>
+      </div>
+      <button class="btn" onclick="saveOferta()">Salvar modelo e oferta</button>
+    </section>
+
+    <!-- PLANOS -->
+    <section class="sec" id="s-planos">
+      <h1>Planos</h1><p class="sub">Os planos que o bot oferece. A mensagem de entrega é enviada automaticamente quando o pagamento é confirmado.</p>
+      <div id="planList"></div>
+      <div class="row"><button class="btn ghost" onclick="addPlan()">+ Adicionar plano</button><button class="btn" onclick="savePlans()">Salvar planos</button></div>
+    </section>
+
+    <!-- PAGAMENTO -->
+    <section class="sec" id="s-pagamento">
+      <h1>Pagamento</h1><p class="sub">Como o bot gera o link de pagamento e recebe a confirmação.</p>
+      <div class="card">
+        <label>Modo</label>
+        <select data-k="PAYMENT_MODE">
+          <option value="link">Link fixo por plano (preenchido na aba Planos)</option>
+          <option value="api">API do gateway (gera cobrança para cada cliente)</option>
+        </select>
+        <div style="margin-top:14px"><label>Mensagem com o link</label><textarea data-k="CHECKOUT_MESSAGE" style="min-height:90px"></textarea>
+        <p class="hint">Variáveis: {plano} {preco} {link}</p></div>
+      </div>
+      <div class="card" id="apiCard">
+        <h3>API do gateway</h3>
+        <div class="grid g2">
+          <div><label>URL para criar cobrança</label><input data-k="GATEWAY_CREATE_URL" placeholder="https://api.gateway.com/v1/transactions"></div>
+          <div><label>Token / chave secreta</label><input data-k="GATEWAY_TOKEN" type="password" placeholder="••••••"></div>
+          <div><label>Cabeçalho de autenticação</label><input data-k="GATEWAY_AUTH_HEADER" placeholder="authorization"></div>
+          <div><label>Prefixo do token</label><input data-k="GATEWAY_AUTH_PREFIX" placeholder="Bearer "></div>
+        </div>
+        <div style="margin-top:14px"><label>Corpo da requisição (JSON)</label><textarea data-k="GATEWAY_BODY" style="min-height:110px" placeholder='{"amount":"{{amount_cents}}","description":"{{description}}","external_id":"{{ref}}","postback_url":"{{webhook_url}}"}'></textarea>
+        <p class="hint">Variáveis: {{ref}} {{amount}} {{amount_cents}} {{description}} {{plan_id}} {{phone}} {{name}} {{webhook_url}}</p></div>
+        <div class="grid g3" style="margin-top:14px">
+          <div><label>Campo do link na resposta</label><input data-k="GATEWAY_LINK_FIELD" placeholder="checkout_url"></div>
+          <div><label>Campo do Pix copia e cola</label><input data-k="GATEWAY_PIX_FIELD" placeholder="pix.qrcode"></div>
+          <div><label>Campo do ID da cobrança</label><input data-k="GATEWAY_ID_FIELD" placeholder="id"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Confirmação automática (webhook)</h3>
+        <div class="grid g2">
+          <div><label>URL pública do bot</label><input data-k="PUBLIC_URL" placeholder="https://seu-tunel.trycloudflare.com"></div>
+          <div><label>Segredo do webhook</label><input data-k="WEBHOOK_SECRET" type="password" placeholder="crie uma senha longa"></div>
+          <div><label>Campo da referência</label><input data-k="WEBHOOK_REF_FIELD" placeholder="external_id"></div>
+          <div><label>Campo do ID da cobrança</label><input data-k="WEBHOOK_ID_FIELD" placeholder="id"></div>
+          <div><label>Campo do status</label><input data-k="WEBHOOK_STATUS_FIELD" placeholder="status"></div>
+          <div><label>Valores que significam "pago"</label><input data-k="WEBHOOK_PAID_VALUES" placeholder="paid,approved,completed"></div>
+        </div>
+        <p class="hint">URL para cadastrar no gateway: <code id="whUrl">—</code></p>
+      </div>
+      <button class="btn" onclick="saveSettings('Pagamento salvo')">Salvar pagamento</button>
+    </section>
+
+    <!-- IA -->
+    <section class="sec" id="s-ia">
+      <h1>Inteligência</h1><p class="sub">Qual IA escreve as respostas. Groq e Gemini são gratuitos. Se a principal falhar, o bot usa a próxima que tiver chave.</p>
+      <div class="card">
+        <div class="grid g2">
+          <div><label>IA principal</label><select data-k="AI_PROVIDER"><option value="groq">Groq (grátis)</option><option value="gemini">Google Gemini (grátis)</option><option value="anthropic">Claude (pago)</option></select></div>
+          <div></div>
+          <div><label>Chave Groq — <a href="https://console.groq.com/keys" target="_blank">criar grátis</a></label><input data-k="GROQ_API_KEY" type="password" placeholder="gsk_..."></div>
+          <div><label>Modelo Groq</label><input data-k="GROQ_MODEL" placeholder="openai/gpt-oss-120b"></div>
+          <div><label>Chave Gemini — <a href="https://aistudio.google.com/apikey" target="_blank">criar grátis</a></label><input data-k="GEMINI_API_KEY" type="password" placeholder="AIza..."></div>
+          <div><label>Modelo Gemini</label><input data-k="GEMINI_MODEL" placeholder="gemini-flash-latest"></div>
+          <div><label>Chave Anthropic (opcional)</label><input data-k="ANTHROPIC_API_KEY" type="password" placeholder="sk-ant-..."></div>
+          <div><label>Modelo Claude</label><input data-k="AI_MODEL" placeholder="claude-haiku-5-5"></div>
+        </div>
+        <p class="hint">Chaves ficam salvas só no seu computador. Campo vazio = mantém a chave atual.</p>
+      </div>
+      <button class="btn" onclick="saveSettings('IA salva')">Salvar</button>
+    </section>
+
+    <!-- CONVERSAS -->
+    <section class="sec" id="s-conversas">
+      <h1>Conversas</h1><p class="sub">Acompanhe os atendimentos e pause o bot quando quiser assumir.</p>
+      <div class="chatwrap">
+        <div class="card list" id="chatList"></div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px"><b id="chatTitle">Selecione uma conversa</b><span id="chatActions"></span></div>
+          <div class="msgs" id="chatMsgs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VENDAS -->
+    <section class="sec" id="s-vendas">
+      <h1>Vendas</h1><p class="sub">Cobranças geradas pelo bot. Use "Marcar como pago" se o webhook não estiver configurado.</p>
+      <div class="card"><table><thead><tr><th>Data</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Status</th><th></th></tr></thead><tbody id="orderRows"></tbody></table></div>
+    </section>
+
+    <!-- SIMULADOR -->
+    <section class="sec" id="s-simulador">
+      <h1>Simulador</h1><p class="sub">Converse com o bot como se fosse um cliente, sem usar o WhatsApp. Ótimo para testar a oferta e os planos.</p>
+      <div class="card">
+        <div class="msgs" id="simMsgs" style="min-height:320px"></div>
+        <div class="row" style="margin-top:12px;flex-wrap:nowrap">
+          <input id="simIn" placeholder="Escreva como cliente…" onkeydown="if(event.key==='Enter')sim()">
+          <button class="btn" onclick="sim()">Enviar</button><button class="btn ghost" onclick="simReset()">Limpar</button>
+        </div>
+        <p class="hint">No simulador, a verificação de idade é considerada confirmada e nenhum link real é gerado.</p>
+      </div>
+    </section>
+
+    <!-- CONFIG -->
+    <section class="sec" id="s-config">
+      <h1>Configurações</h1><p class="sub">Comportamento do atendimento.</p>
+      <div class="card">
+        <h3>Verificação de idade</h3>
+        <div class="grid g2">
+          <div><label>Exigir confirmação de 18+</label><select data-k="AGE_GATE"><option value="true">Sim (recomendado)</option><option value="false">Não</option></select></div>
+          <div></div>
+          <div><label>Pergunta de idade</label><textarea data-k="AGE_GATE_MESSAGE" style="min-height:80px"></textarea></div>
+          <div><label>Mensagem para quem não confirma</label><textarea data-k="AGE_GATE_DENY_MESSAGE" style="min-height:80px"></textarea></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Atendimento</h3>
+        <div class="grid g3">
+          <div><label>Horário (ex.: 08-23; vazio = 24h)</label><input data-k="WORK_HOURS" placeholder="24h"></div>
+          <div><label>Juntar mensagens (segundos)</label><input data-k="DEBOUNCE_SECONDS" placeholder="6"></div>
+          <div><label>Pausa após você responder (horas)</label><input data-k="HUMAN_PAUSE_HOURS" placeholder="12"></div>
+          <div><label>Mensagens que a IA lembra</label><input data-k="HISTORY_LIMIT" placeholder="20"></div>
+          <div><label>Ignorar contatos salvos</label><select data-k="ONLY_UNKNOWN_CONTACTS"><option value="false">Não</option><option value="true">Sim</option></select></div>
+        </div>
+      </div>
+      <button class="btn" onclick="saveSettings('Configurações salvas')">Salvar</button>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let S = null, plans = [], currentChat = null, simHistory = [];
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const dt = (t) => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+
+function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(t._h); t._h = setTimeout(() => t.className = 'toast', 2600); }
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Erro ' + r.status);
+  return d;
+}
+
+$$('#nav button').forEach((b) => b.onclick = () => {
+  $$('#nav button').forEach((x) => x.classList.toggle('on', x === b));
+  $$('.sec').forEach((s) => s.classList.toggle('on', s.id === 's-' + b.dataset.s));
+  if (b.dataset.s === 'conversas' || b.dataset.s === 'vendas') load(false);
+});
+
+async function load(fillForms = true) {
+  try { S = await api('/api/state'); } catch (e) { return toast(e.message, 1); }
+  renderStatus(S.whatsapp);
+  const chats = S.chats, orders = S.orders;
+  $('#stChats').textContent = chats.length;
+  $('#stHot').textContent = chats.filter((c) => c.status === 'quente').length;
+  const paid = orders.filter((o) => o.status === 'pago');
+  $('#stPaid').textContent = paid.length;
+  $('#stRev').textContent = brl(paid.reduce((a, o) => a + Number(o.valor || 0), 0));
+  if (fillForms) {
+    const v = S.settings.values, set = S.settings.secretsSet;
+    $$('[data-k]').forEach((el) => {
+      const k = el.dataset.k;
+      el.value = v[k] ?? '';
+      if (k in set) el.placeholder = set[k] ? '•••••••• (salva — deixe vazio para manter)' : el.placeholder;
+    });
+    if (!$('[data-k=PAYMENT_MODE]').value) $('[data-k=PAYMENT_MODE]').value = 'link';
+    if (!$('[data-k=AI_PROVIDER]').value) $('[data-k=AI_PROVIDER]').value = 'groq';
+    if (!$('[data-k=AGE_GATE]').value) $('[data-k=AGE_GATE]').value = 'true';
+    if (!$('[data-k=ONLY_UNKNOWN_CONTACTS]').value) $('[data-k=ONLY_UNKNOWN_CONTACTS]').value = 'false';
+    $('#oferta').value = S.oferta;
+    plans = S.planos.map((p) => ({ ...p }));
+    renderPlans();
+    toggleApi();
+  }
+  $('#brandName').textContent = S.settings.values.BOT_NAME || 'Painel do Bot';
+  const pu = S.settings.values.PUBLIC_URL;
+  $('#whUrl').textContent = pu ? pu.replace(/\/$/, '') + '/webhook/pagamento?secret=SEU_SEGREDO' : 'defina a URL pública acima';
+  renderChecklist();
+  renderChats(); renderOrders();
+}
+
+function renderStatus(w) {
+  const map = { conectado: ['ok', 'WhatsApp conectado' + (w.me ? ' · ' + w.me : '')], qr: ['warn', 'Aguardando leitura do QR'], conectando: ['warn', 'Conectando…'], iniciando: ['warn', 'Iniciando…'], desconectado: ['bad', 'Desconectado · reconectando'] };
+  const [cls, txt] = map[w.state] || ['bad', w.state];
+  $('#connDot').className = 'dot ' + cls; $('#connTxt').textContent = txt;
+  const img = $('#qrImg');
+  if (w.state === 'qr' && w.qr) { img.src = w.qr; img.style.display = 'block'; $('#qrMsg').textContent = 'Escaneie o QR Code com o celular do número do bot'; }
+  else { img.style.display = 'none'; $('#qrMsg').textContent = w.state === 'conectado' ? '✅ Conectado e atendendo' : txt; }
+}
+
+function renderChecklist() {
+  const v = S.settings.values, set = S.settings.secretsSet;
+  const items = [
+    [S.whatsapp.state === 'conectado', 'WhatsApp conectado'],
+    [set.GROQ_API_KEY || set.GEMINI_API_KEY || set.ANTHROPIC_API_KEY, 'Chave de IA configurada (aba Inteligência)'],
+    [!!v.BOT_NAME, 'Nome da modelo definido (aba Modelo & Oferta)'],
+    [!/\[NOME\]/.test(S.oferta), 'Base de conhecimento preenchida'],
+    [S.planos.length > 0 && !S.planos.some((p) => /COLE AQUI/.test(p.entrega)), 'Planos com mensagem de entrega preenchida'],
+    [v.PAYMENT_MODE === 'api' ? !!v.GATEWAY_CREATE_URL : S.planos.every((p) => p.checkoutUrl), 'Pagamento configurado (link ou API do gateway)'],
+    [!!v.OWNER_NUMBER, 'Número para alertas de venda'],
+  ];
+  $('#checkItems').innerHTML = items.map(([ok, t]) => `<div style="padding:5px 0">${ok ? '✅' : '⬜'} ${esc(t)}</div>`).join('');
+}
+
+// ---- planos ----
+function renderPlans() {
+  $('#planList').innerHTML = plans.length ? plans.map((p, i) => `
+    <div class="plan">
+      <div class="grid g3">
+        <div><label>Nome do plano</label><input value="${esc(p.nome)}" oninput="plans[${i}].nome=this.value"></div>
+        <div><label>Preço (R$)</label><input value="${esc(p.preco)}" inputmode="decimal" oninput="plans[${i}].preco=this.value"></div>
+        <div><label>Identificador</label><input value="${esc(p.id)}" oninput="plans[${i}].id=this.value"></div>
+      </div>
+      <div style="margin-top:12px"><label>Descrição (o que inclui, sem termos explícitos)</label><input value="${esc(p.descricao)}" oninput="plans[${i}].descricao=this.value"></div>
+      <div style="margin-top:12px"><label>Link de checkout fixo (modo "link fixo")</label><input value="${esc(p.checkoutUrl)}" placeholder="https://..." oninput="plans[${i}].checkoutUrl=this.value"></div>
+      <div style="margin-top:12px"><label>Mensagem de entrega após o pagamento</label><textarea style="min-height:70px" oninput="plans[${i}].entrega=this.value">${esc(p.entrega)}</textarea></div>
+      <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn danger sm" onclick="plans.splice(${i},1);renderPlans()">Remover</button></div>
+    </div>`).join('') : '<div class="card empty">Nenhum plano. Adicione o primeiro.</div>';
+}
+function addPlan() { plans.push({ id: 'plano' + (plans.length + 1), nome: '', preco: '', descricao: '', checkoutUrl: '', entrega: 'Pagamento confirmado! 🎉 Seu acesso: ' }); renderPlans(); }
+async function savePlans() {
+  try { const r = await api('/api/planos', { planos: plans }); plans = r.planos; renderPlans(); toast('Planos salvos ✅'); load(false); } catch (e) { toast(e.message, 1); }
+}
+
+// ---- salvar ----
+function collect(scope) {
+  const out = {};
+  $$('[data-k]', scope).forEach((el) => out[el.dataset.k] = el.value);
+  return out;
+}
+async function saveSettings(msg) {
+  try { await api('/api/settings', collect(document)); toast((msg || 'Salvo') + ' ✅'); load(); } catch (e) { toast(e.message, 1); }
+}
+async function saveOferta() {
+  try { await api('/api/settings', collect(document)); await api('/api/oferta', { texto: $('#oferta').value }); toast('Modelo e oferta salvos ✅'); load(); } catch (e) { toast(e.message, 1); }
+}
+function toggleApi() { $('#apiCard').style.display = $('[data-k=PAYMENT_MODE]').value === 'api' ? 'block' : 'none'; }
+$('[data-k=PAYMENT_MODE]').onchange = toggleApi;
+
+// ---- conversas ----
+function renderChats() {
+  const el = $('#chatList');
+  el.innerHTML = S.chats.length ? S.chats.map((c) => `
+    <div class="citem ${c.jid === currentChat ? 'on' : ''}" onclick="openChat('${esc(c.jid)}')">
+      <div class="row" style="justify-content:space-between"><b>${esc(c.name || c.phone || 'Sem nome')}</b><span class="pill ${esc(c.status)}">${esc(c.status)}</span></div>
+      <small>${c.paused ? '⏸️ ' : ''}${c.age === 'bloqueado' ? '⛔ ' : ''}${esc(c.last)}</small>
+      <small>${dt(c.lastAt)}</small>
+    </div>`).join('') : '<div class="empty">Nenhuma conversa ainda.</div>';
+}
+async function openChat(jid) {
+  currentChat = jid; renderChats();
+  const c = S.chats.find((x) => x.jid === jid) || {};
+  $('#chatTitle').textContent = (c.name || 'Sem nome') + (c.phone ? ' · ' + c.phone : '');
+  $('#chatActions').innerHTML = c.paused
+    ? `<button class="btn sm" onclick="chatAction('resume')">▶️ Reativar bot</button>`
+    : `<button class="btn ghost sm" onclick="chatAction('pause')">⏸️ Pausar bot</button>`;
+  const { history } = await api('/api/chat?jid=' + encodeURIComponent(jid));
+  $('#chatMsgs').innerHTML = history.map((m) => `<div class="b ${m.role}">${esc(m.content)}</div>`).join('') || '<div class="empty">Sem mensagens.</div>';
+  $('#chatMsgs').scrollTop = 1e9;
+}
+async function chatAction(a) { await api('/api/chat/' + a, { jid: currentChat }); await load(false); openChat(currentChat); }
+
+// ---- vendas ----
+function renderOrders() {
+  $('#orderRows').innerHTML = S.orders.length ? S.orders.map((o) => `
+    <tr><td>${dt(o.createdAt)}</td><td>${esc(o.name || '')}<br><small style="color:var(--muted)">${esc(o.phone || '')}</small></td>
+    <td>${esc(o.plano)}</td><td>${brl(o.valor)}</td><td><span class="pill ${esc(o.status)}">${esc(o.status)}</span>${o.status === 'pago' && o.entregue === false ? '<br><small style="color:var(--bad)">entrega falhou</small>' : ''}</td>
+    <td>${o.status !== 'pago' ? `<button class="btn ghost sm" onclick="markPaid('${esc(o.ref)}')">Marcar como pago</button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="empty">Nenhuma cobrança ainda.</td></tr>';
+}
+async function markPaid(ref) {
+  if (!confirm('Confirmar pagamento e enviar o acesso ao cliente?')) return;
+  try { await api('/api/orders/mark-paid', { ref }); toast('Acesso enviado ✅'); load(false); } catch (e) { toast(e.message, 1); }
+}
+
+// ---- simulador ----
+function simRender(extra) {
+  $('#simMsgs').innerHTML = simHistory.map((m) => `<div class="b ${m.role}">${esc(m.content)}</div>`).join('') + (extra || '');
+  $('#simMsgs').scrollTop = 1e9;
+}
+async function sim() {
+  const t = $('#simIn').value.trim(); if (!t) return;
+  $('#simIn').value = '';
+  if (!simHistory.length) simHistory.push({ role: 'user', content: '(confirmei que tenho 18 anos ou mais)' });
+  const last = simHistory[simHistory.length - 1];
+  if (last.role === 'user') last.content += '\n' + t; else simHistory.push({ role: 'user', content: t });
+  simRender('<div class="b sys">digitando…</div>');
+  try {
+    const r = await api('/api/simular', { history: simHistory });
+    simHistory.push({ role: 'assistant', content: r.parts.join('\n\n') });
+    const tags = [r.status && 'status: ' + r.status, r.checkout && '🧾 enviaria o link do plano "' + r.checkout + '"', r.human && '🙋 chamaria um humano', r.minor && '⛔ bloquearia (menor)', 'IA: ' + r.provider].filter(Boolean).join(' · ');
+    simRender(`<div class="b sys">${esc(tags)}</div>`);
+  } catch (e) { simHistory.pop(); simRender(); toast(e.message, 1); }
+}
+function simReset() { simHistory = []; simRender(); }
+
+load();
+setInterval(async () => { try { const w = await api('/api/whatsapp'); renderStatus(w); if (S) { S.whatsapp = w; renderChecklist(); } } catch {} }, 4000);
+</script>
+</body>
+</html>

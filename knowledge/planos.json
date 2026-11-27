@@ -1,0 +1,18 @@
+[
+  {
+    "id": "mensal",
+    "nome": "VIP Mensal",
+    "preco": 29.90,
+    "descricao": "Acesso ao conteúdo exclusivo por 30 dias, com atualizações semanais.",
+    "checkoutUrl": "",
+    "entrega": "Pagamento confirmado! 🎉 Seu acesso VIP Mensal: [COLE AQUI O LINK DE ACESSO]"
+  },
+  {
+    "id": "vitalicio",
+    "nome": "VIP Vitalício",
+    "preco": 79.90,
+    "descricao": "Acesso permanente a todo o conteúdo, incluindo o que for lançado depois.",
+    "checkoutUrl": "",
+    "entrega": "Pagamento confirmado! 🎉 Seu acesso VIP Vitalício: [COLE AQUI O LINK DE ACESSO]"
+  }
+]

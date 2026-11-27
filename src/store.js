@@ -8,10 +8,12 @@ const LEADS_FILE = path.join(DATA_DIR, 'leads.csv');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-let state = { chats: {} };
+let state = { chats: {}, orders: {} };
 try {
   state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
 } catch { /* primeiro uso */ }
+state.chats ||= {};
+state.orders ||= {};
 
 let saveTimer = null;
 function save() {
@@ -25,13 +27,13 @@ function save() {
 
 export function getChat(jid) {
   if (!state.chats[jid]) {
-    state.chats[jid] = { history: [], pausedUntil: 0, status: 'novo', name: '', phone: '', createdAt: Date.now() };
+    state.chats[jid] = { history: [], pausedUntil: 0, status: 'novo', name: '', phone: '', age: 'pendente', createdAt: Date.now(), lastAt: Date.now() };
   }
   return state.chats[jid];
 }
 
 export function updateChat(jid, patch) {
-  Object.assign(getChat(jid), patch);
+  Object.assign(getChat(jid), patch, { lastAt: Date.now() });
   save();
 }
 
@@ -67,4 +69,39 @@ export function logLead(jid, status, note = '') {
   }
   const line = [new Date().toLocaleString('pt-BR'), chat.phone || jid, chat.name, status, note].map(csv).join(',');
   fs.appendFileSync(LEADS_FILE, line + '\n');
+}
+
+// ---------- pedidos ----------
+export function createOrder(order) {
+  state.orders[order.ref] = { status: 'pendente', createdAt: Date.now(), ...order };
+  save();
+  return state.orders[order.ref];
+}
+
+export function findOrder({ ref, gatewayId }) {
+  if (ref && state.orders[ref]) return state.orders[ref];
+  if (gatewayId) return Object.values(state.orders).find((o) => o.gatewayId && String(o.gatewayId) === String(gatewayId));
+  return null;
+}
+
+export function updateOrder(ref, patch) {
+  if (!state.orders[ref]) return null;
+  Object.assign(state.orders[ref], patch);
+  save();
+  return state.orders[ref];
+}
+
+export function listOrders() {
+  return Object.values(state.orders).sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function listChats() {
+  return Object.entries(state.chats)
+    .map(([jid, c]) => ({ jid, name: c.name, phone: c.phone, status: c.status, age: c.age, paused: c.pausedUntil > Date.now(),
+      lastAt: c.lastAt || c.createdAt, last: c.history[c.history.length - 1]?.content?.slice(0, 120) || '' }))
+    .sort((a, b) => b.lastAt - a.lastAt);
+}
+
+export function getHistory(jid) {
+  return state.chats[jid]?.history || [];
 }

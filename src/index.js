@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
+import QRCode from 'qrcode';
 import makeWASocket, {
   Browsers,
   DisconnectReason,
@@ -14,22 +15,22 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import { config, isWithinWorkHours } from './config.js';
 import { generateReply } from './ai.js';
+import { getPlan, brl } from './plans.js';
+import { createCharge, newRef } from './payments.js';
+import { startServer } from './server.js';
 import * as store from './store.js';
-
-if (!config.hasAnyKey) {
-  console.error('❌ Coloque pelo menos uma chave de IA no arquivo .env (GROQ_API_KEY é grátis: https://console.groq.com/keys).');
-  process.exit(1);
-}
 
 const logger = pino({ level: 'silent' });
 const log = (...a) => console.log(new Date().toLocaleTimeString('pt-BR'), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const FOREVER = 100 * 365 * 24 * 3600 * 1000;
 
 const START_TS = Math.floor(Date.now() / 1000);
 const botSentIds = new Set(); // ids das mensagens que o próprio bot enviou
 const savedContacts = new Set(); // contatos salvos na agenda (para ONLY_UNKNOWN_CONTACTS)
 const buffers = new Map(); // jid -> { texts: [], timer }
 const busy = new Set(); // chats com resposta em andamento
+const status = { state: 'iniciando', qr: null, me: null, since: Date.now() };
 
 let sock;
 
@@ -53,8 +54,7 @@ function extractText(msg) {
 }
 
 function phoneOf(key) {
-  const candidates = [key.remoteJidAlt, key.remoteJid].filter(Boolean);
-  const pn = candidates.find((j) => j.endsWith('@s.whatsapp.net'));
+  const pn = [key.remoteJidAlt, key.remoteJid].filter(Boolean).find((j) => j.endsWith('@s.whatsapp.net'));
   return pn ? pn.split('@')[0] : '';
 }
 
@@ -63,6 +63,7 @@ function ignoredJid(jid) {
 }
 
 async function send(jid, text) {
+  if (!sock || status.state !== 'conectado') throw new Error('WhatsApp desconectado');
   const sent = await sock.sendMessage(jid, { text });
   if (sent?.key?.id) botSentIds.add(sent.key.id);
   return sent;
@@ -88,6 +89,92 @@ async function alertOwner(text) {
   }
 }
 
+const contactLabel = (chat, jid) => `${chat.name || 'Sem nome'} (${chat.phone || jid})`;
+
+// ---------- verificação de idade ----------
+const YES = /^\s*(s|sim|ss|simm+|tenho|confirmo|claro|com certeza|yes|y|maior|\+?18|1[89]|[2-9]\d)\b/i;
+const NO = /^\s*(n|n[aã]o|nao|nop|menor|sou menor|tenho 1[0-7]|1[0-7]|no)(?![a-z0-9])/i;
+
+/** @returns {boolean} true se a mensagem pode seguir para a IA */
+async function ageGate(jid, chat, text) {
+  if (!config.ageGate || chat.age === 'ok') return true;
+  if (chat.age === 'bloqueado') return false;
+
+  if (chat.age === 'perguntado') {
+    if (NO.test(text)) {
+      store.updateChat(jid, { age: 'bloqueado', pausedUntil: Date.now() + FOREVER });
+      store.logLead(jid, 'bloqueado_idade', text.slice(0, 200));
+      log(`⛔ ${contactLabel(chat, jid)} não confirmou maioridade — bloqueado`);
+      await typeAndSend(jid, config.ageGateDenyMessage);
+      return false;
+    }
+    if (YES.test(text)) {
+      store.updateChat(jid, { age: 'ok' });
+      log(`✅ ${contactLabel(chat, jid)} confirmou 18+`);
+      const first = chat.firstMessage;
+      if (first) enqueue(jid, first);
+      enqueue(jid, '(confirmei que tenho 18 anos ou mais)');
+      return false; // a confirmação já foi enfileirada acima
+    }
+    await typeAndSend(jid, 'Só preciso que você confirme: tem 18 anos ou mais? Responda *SIM* ou *NÃO* 🙂');
+    return false;
+  }
+
+  // primeira mensagem: pergunta a idade
+  store.updateChat(jid, { age: 'perguntado', firstMessage: text.slice(0, 500) });
+  await typeAndSend(jid, config.ageGateMessage);
+  return false;
+}
+
+// ---------- checkout ----------
+async function sendCheckout(jid, planId) {
+  const chat = store.getChat(jid);
+  const plan = getPlan(planId);
+  if (!plan) {
+    log(`⚠️  IA pediu checkout de plano inexistente: ${planId}`);
+    await alertOwner(`⚠️ O bot tentou vender o plano "${planId}", que não existe. Confira os planos no painel. Contato: ${contactLabel(chat, jid)}`);
+    return;
+  }
+  const ref = newRef();
+  try {
+    const charge = await createCharge(plan, { ref, phone: chat.phone, name: chat.name });
+    store.createOrder({ ref, jid, planId: plan.id, plano: plan.nome, valor: plan.preco, phone: chat.phone, name: chat.name, link: charge.link || null, gatewayId: charge.gatewayId || null });
+    if (charge.link) {
+      const msg = config.checkoutMessage.replaceAll('{plano}', plan.nome).replaceAll('{preco}', brl(plan.preco)).replaceAll('{link}', charge.link);
+      await typeAndSend(jid, msg);
+    }
+    if (charge.pix) {
+      if (!charge.link) await typeAndSend(jid, `Aqui está o Pix copia e cola do *${plan.nome}* (${brl(plan.preco)}) 👇`);
+      await send(jid, charge.pix);
+    }
+    store.pushHistory(jid, 'assistant', `[link de pagamento do plano ${plan.nome} enviado]`, config.historyLimit);
+    log(`🧾 Cobrança ${ref} criada: ${plan.nome} ${brl(plan.preco)} → ${contactLabel(chat, jid)}`);
+  } catch (e) {
+    log('❌ Falha ao gerar cobrança:', e.message);
+    await typeAndSend(jid, 'Tive um probleminha pra gerar seu link agora 😕 Já já te mando, tá?');
+    await alertOwner(`⚠️ Falha ao gerar cobrança do plano ${plan.nome} para ${contactLabel(chat, jid)}: ${e.message}`);
+  }
+}
+
+async function onPaid(order) {
+  const plan = getPlan(order.planId);
+  const chat = store.getChat(order.jid);
+  store.updateOrder(order.ref, { status: 'pago', paidAt: Date.now() });
+  store.updateChat(order.jid, { status: 'comprou' });
+  store.logLead(order.jid, 'pago', `${order.plano} ${brl(order.valor)} (${order.ref})`);
+  log(`💰 PAGO: ${order.plano} ${brl(order.valor)} — ${contactLabel(chat, order.jid)}`);
+  const entrega = plan?.entrega || 'Pagamento confirmado! 🎉 Em instantes te envio seu acesso.';
+  try {
+    await typeAndSend(order.jid, entrega);
+    store.pushHistory(order.jid, 'assistant', entrega, config.historyLimit);
+    store.updateOrder(order.ref, { entregue: true });
+  } catch (e) {
+    log('❌ Falha ao entregar acesso:', e.message);
+    store.updateOrder(order.ref, { entregue: false, erroEntrega: e.message });
+  }
+  await alertOwner(`💰 VENDA! ${order.plano} — ${brl(order.valor)}\nCliente: ${contactLabel(chat, order.jid)}`);
+}
+
 // ---------- fluxo de resposta ----------
 function enqueue(jid, text) {
   const buf = buffers.get(jid) || { texts: [], timer: null };
@@ -99,7 +186,6 @@ function enqueue(jid, text) {
 
 async function flush(jid) {
   if (busy.has(jid)) {
-    // ainda respondendo: tenta de novo daqui a pouco
     const buf = buffers.get(jid);
     if (buf) buf.timer = setTimeout(() => flush(jid), 2000);
     return;
@@ -112,27 +198,35 @@ async function flush(jid) {
   busy.add(jid);
   try {
     const chat = store.getChat(jid);
-    store.pushHistory(jid, 'user', buf.texts.join('\n'), config.historyLimit);
+    const incoming = buf.texts.join('\n');
+    store.pushHistory(jid, 'user', incoming, config.historyLimit);
 
-    const { parts, status, human } = await generateReply(store.getChat(jid).history, chat.name);
+    const { parts, status: leadStatus, human, minor, checkout, provider } = await generateReply(store.getChat(jid).history, chat.name);
     if (store.isPaused(jid)) return; // você assumiu enquanto a IA pensava
 
     for (const part of parts) await typeAndSend(jid, part);
     if (parts.length) store.pushHistory(jid, 'assistant', parts.join('\n\n'), config.historyLimit);
+    log(`🤖 [${provider}] respondeu ${contactLabel(chat, jid)}`);
 
-    const contact = `${chat.name || 'Sem nome'} (${chat.phone || jid})`;
-    if (status && status !== chat.status) {
-      store.updateChat(jid, { status });
-      store.logLead(jid, status, buf.texts.join(' ').slice(0, 200));
-      log(`📊 ${contact} → ${status}`);
-      if (status === 'quente') await alertOwner(`🔥 Lead QUENTE: ${contact}\nÚltima msg: "${buf.texts.join(' ').slice(0, 300)}"`);
-      if (status === 'comprou') await alertOwner(`💰 Lead diz que COMPROU: ${contact}`);
+    if (minor) {
+      store.updateChat(jid, { age: 'bloqueado', pausedUntil: Date.now() + FOREVER, status: 'bloqueado' });
+      store.logLead(jid, 'bloqueado_menor', incoming.slice(0, 200));
+      log(`⛔ ${contactLabel(chat, jid)} indicou ser menor — bloqueado`);
+      return;
+    }
+    if (checkout) await sendCheckout(jid, checkout);
+
+    const label = contactLabel(chat, jid);
+    if (leadStatus && leadStatus !== chat.status && chat.status !== 'comprou') {
+      store.updateChat(jid, { status: leadStatus });
+      store.logLead(jid, leadStatus, incoming.slice(0, 200));
+      if (leadStatus === 'quente') await alertOwner(`🔥 Lead QUENTE: ${label}\nÚltima msg: "${incoming.slice(0, 300)}"`);
     }
     if (human) {
       store.pause(jid, config.humanPauseMs);
-      store.logLead(jid, 'pediu_humano', buf.texts.join(' ').slice(0, 200));
-      log(`🙋 ${contact} pediu humano — bot pausado nesse chat`);
-      await alertOwner(`🙋 ${contact} precisa de atendimento humano. O bot pausou nesse chat.\nPara reativar, mande *!bot* na conversa dele.`);
+      store.logLead(jid, 'pediu_humano', incoming.slice(0, 200));
+      log(`🙋 ${label} precisa de humano — bot pausado nesse chat`);
+      await alertOwner(`🙋 ${label} precisa de atendimento humano. O bot pausou nesse chat.\nPara reativar, mande *!bot* na conversa ou use o painel.`);
     }
   } catch (e) {
     log('❌ Erro ao responder', jid, e.message);
@@ -143,15 +237,14 @@ async function flush(jid) {
 }
 
 async function handleOwnMessage(msg, jid, text) {
-  if (botSentIds.has(msg.key.id)) return; // mensagem do próprio bot
+  if (botSentIds.has(msg.key.id)) return;
   const cmd = (text || '').trim().toLowerCase();
   if (cmd === '!bot' || cmd === '!pausar') {
-    if (cmd === '!bot') store.resume(jid); else store.pause(jid, 365 * 24 * 3600 * 1000);
+    if (cmd === '!bot') store.resume(jid); else store.pause(jid, FOREVER);
     log(cmd === '!bot' ? `▶️  Bot reativado em ${jid}` : `⏸️  Bot pausado em ${jid}`);
     try { await sock.sendMessage(jid, { delete: msg.key }); } catch {}
     return;
   }
-  // Você respondeu manualmente: o bot sai de cena nesse chat.
   if (text) {
     store.pause(jid, config.humanPauseMs);
     buffers.delete(jid);
@@ -189,6 +282,12 @@ async function onMessages({ messages, type }) {
       store.updateChat(jid, { status: 'frio' });
       store.logLead(jid, 'novo', text.slice(0, 200));
     }
+    try {
+      if (!(await ageGate(jid, store.getChat(jid), text))) continue;
+    } catch (e) {
+      log('❌ Erro na verificação de idade:', e.message);
+      continue;
+    }
     enqueue(jid, text);
   }
 }
@@ -198,6 +297,7 @@ async function start() {
   const { state, saveCreds } = await useMultiFileAuthState('auth');
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
 
+  status.state = 'conectando';
   sock = makeWASocket({
     version,
     auth: state,
@@ -209,14 +309,20 @@ async function start() {
 
   sock.ev.on('creds.update', saveCreds);
 
-  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     if (qr) {
-      console.log('\n📱 Escaneie o QR Code: WhatsApp > Aparelhos conectados > Conectar aparelho\n');
+      status.state = 'qr';
+      status.qr = await QRCode.toDataURL(qr, { margin: 1, width: 320 }).catch(() => null);
+      console.log(`\n📱 Escaneie o QR Code (aqui ou no painel http://localhost:${config.port}): WhatsApp > Aparelhos conectados > Conectar aparelho\n`);
       qrcode.generate(qr, { small: true });
     }
-    if (connection === 'open') log('✅ Conectado! Bot rodando. Ctrl+C para parar.');
+    if (connection === 'open') {
+      Object.assign(status, { state: 'conectado', qr: null, me: sock.user?.id?.split(':')[0] || null, since: Date.now() });
+      log('✅ Conectado! Bot rodando. Ctrl+C para parar.');
+    }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
+      status.state = 'desconectado';
       if (code === DisconnectReason.loggedOut) {
         log('🚪 Sessão desconectada no celular. Gerando novo QR...');
         fs.rmSync('auth', { recursive: true, force: true });
@@ -235,4 +341,12 @@ async function start() {
 }
 
 process.on('unhandledRejection', (e) => log('❌ Erro não tratado:', e?.message || e));
+
+startServer({
+  getStatus: () => ({ ...status, aiConfigured: config.hasAnyKey }),
+  onPaid,
+  pauseChat: (jid) => store.pause(jid, FOREVER),
+  resumeChat: (jid) => store.resume(jid),
+});
+if (!config.hasAnyKey) log('⚠️  Nenhuma chave de IA configurada. Abra o painel e cole sua chave grátis da Groq.');
 start();
