@@ -1,6 +1,6 @@
 # 🤖 WhatsBot Vendas — atendimento automático com IA
 
-Bot que conecta no seu WhatsApp por QR Code e responde leads com IA (Claude), usando a base de conhecimento da sua oferta. Ele qualifica, quebra objeções, manda o link de checkout e te avisa quando um lead esquenta.
+Bot que conecta no seu WhatsApp por QR Code e responde leads com IA **gratuita** (Groq ou Google Gemini; Claude opcional), usando a base de conhecimento da sua oferta. Ele qualifica, quebra objeções, manda o link de checkout e te avisa quando um lead esquenta.
 
 ## O que ele faz
 - **Responde com IA** usando só as informações de `knowledge/oferta.md` (não inventa preço nem bônus).
@@ -11,23 +11,25 @@ Bot que conecta no seu WhatsApp por QR Code e responde leads com IA (Claude), us
 - **Sai de cena quando você entra**: se você responder um lead manualmente, o bot pausa naquele chat (12h por padrão).
 - Ignora grupos, status, canais e mensagens antigas. Pode funcionar só em horário comercial.
 
-## Instalação (5 minutos)
-1. Instale o **Node.js 20 ou superior**: https://nodejs.org
-2. Abra o terminal na pasta do projeto e rode:
-   ```bash
-   npm install
-   ```
-3. Copie `.env.example` para `.env` e preencha:
-   - `ANTHROPIC_API_KEY` → crie em https://console.anthropic.com
-   - `OWNER_NUMBER` → seu número pessoal para receber os alertas (ex.: `5511999999999`)
-4. Edite `knowledge/oferta.md` com os dados reais da oferta (preço, link, FAQ, garantia).
-5. Rode:
-   ```bash
-   npm start
-   ```
-6. Escaneie o QR Code no celular: **WhatsApp → Aparelhos conectados → Conectar aparelho**.
+## Instalação no Mac (jeito fácil)
+1. Instale o **Node.js** (versão LTS): https://nodejs.org
+2. Crie sua chave de IA **grátis** (sem cartão) em https://console.groq.com/keys
+3. Dê **dois cliques** em `INICIAR-BOT.command`.
+   - Na primeira vez ele abre o arquivo `.env`: cole a chave em `GROQ_API_KEY=`, coloque seu número em `OWNER_NUMBER=` (ex.: `5511999999999`), salve e feche.
+   - Se o Mac bloquear ("desenvolvedor não identificado"): clique com o botão direito no arquivo → **Abrir** → **Abrir**.
+4. Escaneie o QR Code no celular: **WhatsApp → Aparelhos conectados → Conectar aparelho**.
 
-Pronto. A sessão fica salva na pasta `auth/`, então não precisa escanear de novo.
+O script instala tudo sozinho, impede o Mac de dormir e reinicia o bot se ele cair.
+A sessão fica salva na pasta `auth/`, então não precisa escanear de novo.
+
+**Dica:** crie também uma chave grátis do Gemini em https://aistudio.google.com/apikey e coloque em `GEMINI_API_KEY`. Se a Groq atingir o limite diário, o bot troca para o Gemini automaticamente.
+
+### Instalação manual (Mac, Windows ou Linux)
+```bash
+npm install
+cp .env.example .env   # preencha GROQ_API_KEY e OWNER_NUMBER
+npm start
+```
 
 ## Comandos (digite na conversa com o lead, pelo celular)
 | Comando | O que faz |
@@ -39,7 +41,9 @@ Pronto. A sessão fica salva na pasta `auth/`, então não precisa escanear de n
 ## Configurações (`.env`)
 | Variável | Padrão | Descrição |
 |---|---|---|
-| `AI_MODEL` | `claude-haiku-5-5` | Use `claude-sonnet-5-5` para respostas mais elaboradas |
+| `AI_PROVIDER` | `groq` | Provedor principal: `groq` (grátis), `gemini` (grátis) ou `anthropic` (pago). Os outros com chave viram reserva |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Modelo da Groq |
+| `GEMINI_MODEL` | `gemini-flash-latest` | Modelo do Gemini |
 | `BOT_NAME` | `Ana` | Nome com que o bot se apresenta |
 | `KNOWLEDGE_FILE` | `oferta.md` | Troque para usar outra oferta (crie outro .md em `knowledge/`) |
 | `DEBOUNCE_SECONDS` | `6` | Tempo para juntar mensagens seguidas |
@@ -74,9 +78,10 @@ A conexão por QR Code (biblioteca Baileys) **não é oficial**. O WhatsApp pode
 ## Estrutura
 ```
 src/index.js    conexão com o WhatsApp, fila de mensagens, comandos, alertas
-src/ai.js       prompt de vendas + chamada ao Claude + leitura das marcações
+src/ai.js       prompt de vendas + chamada à IA (Groq/Gemini/Claude com reserva automática)
 src/store.js    histórico das conversas, pausas e leads.csv
 src/config.js   leitura do .env
+INICIAR-BOT.command  inicia o bot no Mac com dois cliques
 knowledge/      base de conhecimento da oferta
 data/           conversas.json e leads.csv (gerados automaticamente)
 auth/           sessão do WhatsApp (NÃO compartilhe esta pasta)

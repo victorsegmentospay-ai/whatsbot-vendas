@@ -16,8 +16,8 @@ import { config, isWithinWorkHours } from './config.js';
 import { generateReply } from './ai.js';
 import * as store from './store.js';
 
-if (!config.apiKey) {
-  console.error('❌ Defina ANTHROPIC_API_KEY no arquivo .env (copie de .env.example).');
+if (!config.hasAnyKey) {
+  console.error('❌ Coloque pelo menos uma chave de IA no arquivo .env (GROQ_API_KEY é grátis: https://console.groq.com/keys).');
   process.exit(1);
 }
 

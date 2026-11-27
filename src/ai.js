@@ -1,9 +1,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 
-const client = new Anthropic({ apiKey: config.apiKey });
+// Provedores compatíveis com o formato OpenAI (chat/completions).
+// groq e gemini têm plano GRATUITO; anthropic é pago.
+const PROVIDERS = {
+  groq: {
+    url: 'https://api.groq.com/openai/v1/chat/completions',
+    key: () => process.env.GROQ_API_KEY,
+    model: () => process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+  },
+  gemini: {
+    url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    key: () => process.env.GEMINI_API_KEY,
+    model: () => process.env.GEMINI_MODEL || 'gemini-flash-latest',
+  },
+  anthropic: {
+    url: 'https://api.anthropic.com/v1/messages',
+    key: () => process.env.ANTHROPIC_API_KEY,
+    model: () => process.env.AI_MODEL || 'claude-haiku-5-5',
+  },
+};
+
+export function providerOrder() {
+  const first = config.provider;
+  return [first, ...Object.keys(PROVIDERS).filter((p) => p !== first)].filter((p) => PROVIDERS[p]?.key());
+}
 
 function loadKnowledge() {
   const file = path.resolve('knowledge', config.knowledgeFile);
@@ -52,21 +74,59 @@ ${loadKnowledge()}
 </base>`;
 }
 
+async function callProvider(name, system, messages) {
+  const p = PROVIDERS[name];
+  const headers = { 'content-type': 'application/json' };
+  let body;
+
+  if (name === 'anthropic') {
+    headers['x-api-key'] = p.key();
+    headers['anthropic-version'] = '2023-06-01';
+    body = { model: p.model(), max_tokens: 600, system, messages };
+  } else {
+    headers.authorization = `Bearer ${p.key()}`;
+    body = { model: p.model(), messages: [{ role: 'system', content: system }, ...messages], temperature: 0.7 };
+    if (name === 'groq' && /gpt-oss/.test(p.model())) {
+      body.reasoning_effort = 'low';
+      body.max_completion_tokens = 1500;
+    } else {
+      body.max_tokens = 800;
+    }
+  }
+
+  const res = await fetch(p.url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${name} ${res.status}: ${data?.error?.message || JSON.stringify(data).slice(0, 200)}`);
+
+  const text = name === 'anthropic'
+    ? (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')
+    : data.choices?.[0]?.message?.content;
+  if (!text?.trim()) throw new Error(`${name}: resposta vazia`);
+  return text.trim();
+}
+
 /**
- * Gera a resposta para o histórico do chat.
- * @returns {{ parts: string[], status: string|null, human: boolean }}
+ * Gera a resposta. Se o provedor principal falhar (ex.: limite grátis atingido),
+ * tenta automaticamente o próximo provedor que tiver chave configurada.
+ * @returns {{ parts: string[], status: string|null, human: boolean, provider: string }}
  */
 export async function generateReply(history, leadName) {
   const messages = history.map(({ role, content }) => ({ role, content }));
-  const res = await client.messages.create({
-    model: config.model,
-    max_tokens: 600,
-    system: systemPrompt(leadName),
-    messages,
-  });
+  const system = systemPrompt(leadName);
+  const order = providerOrder();
+  if (!order.length) throw new Error('Nenhuma chave de IA configurada no .env');
 
-  const raw = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-  return parseReply(raw);
+  let lastErr;
+  for (const name of order) {
+    try {
+      const raw = await callProvider(name, system, messages);
+      return { ...parseReply(raw), provider: name };
+    } catch (e) {
+      lastErr = e;
+      console.warn(`⚠️  IA ${name} falhou: ${e.message}`);
+    }
+  }
+  throw lastErr;
 }
 
 export function parseReply(raw) {

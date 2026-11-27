@@ -9,8 +9,8 @@ function parseHours(v) {
 }
 
 export const config = {
-  apiKey: process.env.ANTHROPIC_API_KEY,
-  model: process.env.AI_MODEL || 'claude-haiku-5-5',
+  provider: (process.env.AI_PROVIDER || 'groq').toLowerCase(),
+  hasAnyKey: Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY),
   botName: process.env.BOT_NAME || 'Ana',
   knowledgeFile: process.env.KNOWLEDGE_FILE || 'oferta.md',
   ownerNumber: (process.env.OWNER_NUMBER || '').replace(/\D/g, ''),
