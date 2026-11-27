@@ -1,0 +1,21 @@
+{
+  "name": "whatsbot-vendas",
+  "version": "1.0.0",
+  "description": "Bot de WhatsApp com IA para vender oferta e qualificar leads",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "reset": "node -e \"require('fs').rmSync('auth',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@whiskeysockets/baileys": "^7.0.0-rc14",
+    "dotenv": "^18.0.10",
+    "pino": "^10.4.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}
