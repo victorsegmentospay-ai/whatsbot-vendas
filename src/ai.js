@@ -115,11 +115,20 @@ export async function complete(system, messages, { maxTokens = 800, json = false
   if (!order.length) throw new Error('Nenhuma chave de IA configurada');
   let lastErr;
   for (const name of order) {
-    try {
-      return { text: await callProvider(name, system, messages, maxTokens, json), provider: name };
-    } catch (e) {
-      lastErr = e;
-      console.warn(`⚠️  IA ${name} falhou: ${e.message}`);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return { text: await callProvider(name, system, messages, maxTokens, json), provider: name };
+      } catch (e) {
+        lastErr = e;
+        // limite por minuto do plano grátis: espera o tempo pedido e tenta de novo
+        const wait = /\b429\b/.test(e.message) && Number((e.message.match(/try again in ([\d.]+)s/i) || [])[1]);
+        if (wait && wait <= 30 && attempt < 2) {
+          await new Promise((r) => setTimeout(r, (wait + 0.5) * 1000));
+          continue;
+        }
+        console.warn(`⚠️  IA ${name} falhou: ${e.message.slice(0, 160)}`);
+        break;
+      }
     }
   }
   throw lastErr;
@@ -137,7 +146,13 @@ export function parseReply(raw) {
   const human = /\[\[HUMANO\]\]/i.test(raw);
   const minor = /\[\[MENOR\]\]/i.test(raw);
   const checkout = (raw.match(/\[\[CHECKOUT:([\w-]+)\]\]/i) || [])[1]?.toLowerCase() || null;
-  const clean = raw.replace(/\[\[[^\]]*\]\]/g, '').trim();
+  const clean = raw
+    .replace(/\[\[[^\]]*\]\]/g, '')
+    .replace(/\*\*(.+?)\*\*/g, '*$1*') // markdown → negrito do WhatsApp
+    .replace(/__(.+?)__/g, '_$1_')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[ \t]+$/gm, '')
+    .trim();
   const parts = clean
     .split(/\n\s*---\s*\n?/)
     .map((p) => p.trim())
