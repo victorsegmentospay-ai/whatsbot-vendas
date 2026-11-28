@@ -630,6 +630,7 @@ export class Agent {
         this.log(`📱 Aguardando QR Code — escaneie pelo painel (http://localhost:${this.cfg.port})`);
       }
       if (connection === 'open') {
+        this.retryDelay = 0;
         if (this.downAlerted) { this.downAlerted = false; notify('sistema', `✅ ${this.name}: WhatsApp reconectado`, 'O bot voltou a responder.', { agente: this.name }).catch(() => {}); }
         clearTimeout(this.downTimer);
         Object.assign(this.status, { state: 'conectado', qr: null, me: sock.user?.id?.split(':')[0] || null, since: Date.now() });
@@ -650,7 +651,16 @@ export class Agent {
             if (this.status.state !== 'conectado' && !this.stopped) { this.downAlerted = true; notify('sistema', `🔌 ${this.name}: WhatsApp fora do ar`, 'O bot está sem conexão há 5 minutos e tentando reconectar. Confira a internet do Mac.', { agente: this.name }).catch(() => {}); }
           }, 5 * 60_000);
         }
-        setTimeout(() => this.connect().catch((e) => this.log('❌', e.message)), 3000);
+        if (code === 403) {
+          // WhatsApp recusou o número (restrição/banimento): não insiste, para não piorar
+          this.status.state = 'bloqueado';
+          this.log('⛔ O WhatsApp recusou este número (código 403: restrição ou banimento). O bot parou de tentar. Abra o WhatsApp no celular para ver o aviso.');
+          notify('sistema', `⛔ ${this.name}: número recusado pelo WhatsApp`, 'O WhatsApp recusou a conexão (403). Pode ser restrição ou banimento do número. O bot parou de tentar; abra o WhatsApp no celular para ver o aviso.', { agente: this.name }).catch(() => {});
+          return;
+        }
+        // espera crescente entre tentativas (3s, 6s, 12s… até 2 min) para não martelar o WhatsApp
+        this.retryDelay = code === DisconnectReason.loggedOut ? 3000 : Math.min((this.retryDelay || 1500) * 2, 120_000);
+        setTimeout(() => this.connect().catch((e) => this.log('❌', e.message)), this.retryDelay);
       }
     });
     const addContacts = (list) => list.forEach((c) => c.name && this.savedContacts.add(jidNormalizedUser(c.id)));

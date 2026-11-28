@@ -416,7 +416,7 @@ async function api(path, body) {
   return d;
 }
 
-const STATE = { conectado: ['ok', 'Conectado'], qr: ['warn', 'Aguardando QR'], conectando: ['warn', 'Conectando…'], desconectado: ['bad', 'Reconectando…'], parado: ['bad', 'Parado'] };
+const STATE = { bloqueado: ['bad', 'Número recusado pelo WhatsApp (403)'], conectado: ['ok', 'Conectado'], qr: ['warn', 'Aguardando QR'], conectando: ['warn', 'Conectando…'], desconectado: ['bad', 'Reconectando…'], parado: ['bad', 'Parado'] };
 
 $$('#nav button').forEach((b) => b.onclick = () => {
   $$('#nav button').forEach((x) => x.classList.toggle('on', x === b));
