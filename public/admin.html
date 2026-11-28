@@ -109,6 +109,7 @@
       <button data-s="vendas">💰 Vendas</button>
       <button data-s="pagamento">💳 Pagamento</button>
       <button data-s="ia">🔑 Inteligência</button>
+      <button data-s="app">📱 App no celular</button>
     </nav>
   </aside>
 
@@ -375,6 +376,24 @@
       </div>
       <button class="btn" onclick="saveGlobal('IA salva')">Salvar</button>
     </section>
+    <!-- APP NO CELULAR -->
+    <section class="sec" id="s-app">
+      <h1>App no celular</h1><p class="sub">Receba no celular, na hora, as vendas, os mimos, as chamadas, os leads quentes, os Pix gerados e os alertas do bot, mesmo com o app fechado.</p>
+      <div class="grid g2">
+        <div class="card" style="text-align:center">
+          <h3>1. Escaneie com a câmera do celular</h3>
+          <div id="pairBox" style="margin:12px auto;min-height:300px;display:grid;place-items:center"><span class="hint">carregando…</span></div>
+          <div class="row" style="justify-content:center"><button class="btn ghost sm" onclick="copyPair()">Copiar link</button><button class="btn ghost sm" onclick="loadPair()">Gerar de novo</button></div>
+        </div>
+        <div class="card">
+          <h3>2. Instale e ative</h3>
+          <p class="hint" style="font-size:14px;line-height:1.6"><b>iPhone</b> (iOS 16.4 ou mais novo): o link abre no Safari → toque em <b>Compartilhar ⬆️</b> → <b>Adicionar à Tela de Início</b> → abra o app <b>Avisos</b> pela tela de início → <b>Ativar notificações</b>.<br><br><b>Android</b>: o link abre no Chrome → toque em <b>Ativar notificações</b> → menu ⋮ → <b>Instalar app</b> (ou Adicionar à tela inicial).</p>
+          <h3 style="margin-top:18px">Aparelhos com notificação ativa</h3>
+          <div id="devList" class="hint">—</div>
+          <div class="row" style="margin-top:12px"><button class="btn" onclick="testPush()">🔔 Enviar notificação de teste</button></div>
+        </div>
+      </div>
+    </section>
   </main>
 </div>
 <div class="toast" id="toast"></div>
@@ -403,7 +422,22 @@ $$('#nav button').forEach((b) => b.onclick = () => {
   $$('#nav button').forEach((x) => x.classList.toggle('on', x === b));
   $$('.sec').forEach((s) => s.classList.toggle('on', s.id === 's-' + b.dataset.s));
   if (['conversas', 'vendas', 'aprendizado', 'inicio'].includes(b.dataset.s)) refresh(false);
+  if (b.dataset.s === 'app') loadPair();
 });
+
+// ---------- app no celular ----------
+let pairLink = '';
+async function loadPair() {
+  try {
+    const d = await api('/api/pareamento');
+    pairLink = d.link || '';
+    $('#pairBox').innerHTML = d.ok ? `<img src="${d.qr}" style="width:260px;height:260px;border-radius:12px;background:#fff;padding:8px">` : `<span class="hint">${esc(d.error)}</span>`;
+    $('#devList').innerHTML = d.aparelhos.length ? d.aparelhos.map((a) => `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>📱 ${esc(a.nome)} <span class="hint">· desde ${new Date(a.criadoEm).toLocaleDateString('pt-BR')}</span></span><button class="btn danger sm" onclick="removeDev('${a.id}')">Remover</button></div>`).join('') : 'Nenhum aparelho ainda.';
+  } catch (e) { toast(e.message, 1); }
+}
+function copyPair() { if (!pairLink) return toast('Gere o código primeiro', 1); navigator.clipboard.writeText(pairLink).then(() => toast('Link copiado ✅')).catch(() => prompt('Copie o link:', pairLink)); }
+async function testPush() { try { const d = await api('/api/pareamento/teste', {}); toast(d.enviados ? `Teste enviado para ${d.enviados} aparelho(s) 🔔` : 'Nenhum aparelho com notificação ativa ainda', !d.enviados); } catch (e) { toast(e.message, 1); } }
+async function removeDev(id) { if (!confirm('Parar de enviar notificações para este aparelho?')) return; try { await api('/api/pareamento/remover', { id }); loadPair(); } catch (e) { toast(e.message, 1); } }
 
 // ---------- carregar ----------
 async function loadOverview(fill = true) {

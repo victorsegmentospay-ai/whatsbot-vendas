@@ -22,6 +22,7 @@ import { createCharge, newRef, validDocument, looksLikeDocument } from './paymen
 import { createStore, orders } from './store.js';
 import { loadLearning, learningCycle } from './learn.js';
 import { previewsForPrompt, previewFile, loadPreviews } from './previews.js';
+import { notify, classifyAlert } from './notify.js';
 
 const logger = pino({ level: 'silent' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -159,6 +160,8 @@ export class Agent {
   }
 
   async alertOwner(text) {
+    const [tipo, titulo] = classifyAlert(text);
+    notify(tipo, titulo, text.split('\n').slice(1).join('\n'), { agente: this.name }).catch((e) => this.log('⚠️  Push:', e.message));
     const n = this.cfg.ownerNumber;
     if (!n) return;
     try { await this.send(`${n}@s.whatsapp.net`, `[${this.name}] ${text}`); } catch (e) { this.log('⚠️  Falha ao alertar o dono:', e.message); }
@@ -228,6 +231,11 @@ export class Agent {
     const patch = {};
     if (r.fase) patch.fase = r.fase;
     if (r.interesse != null) patch.interesse = r.interesse;
+    if (r.interesse >= 8 && !chat.hotNotified && chat.status !== 'comprou') {
+      patch.hotNotified = true;
+      const last = [...(chat.history || [])].reverse().find((m) => m.role === 'user')?.content || '';
+      notify('quente', `🔥 Lead quente: ${chat.name || chat.phone || 'sem nome'}`, `Interesse ${r.interesse}/10. Última mensagem: "${last.slice(0, 120)}"`, { agente: this.name }).catch(() => {});
+    }
     if (r.offered || r.checkout) { patch.offers = (chat.offers || 0) + 1; patch.lastOfferMsg = chat.msgCount || 0; }
     if (r.gosto) {
       const g = (chat.gostos || []).filter((x) => x.toLowerCase() !== r.gosto.toLowerCase());
@@ -349,6 +357,7 @@ export class Agent {
       }
       this.store.pushHistory(jid, 'assistant', `[pagamento do plano ${plan.nome} enviado]`, this.cfg.historyLimit);
       this.log(`🧾 Cobrança ${ref}: ${plan.nome} ${brl(plan.preco)} → ${this.label(chat, jid)}`);
+      notify('pix', `🧾 Pix gerado: ${plan.nome} ${brl(plan.preco)}`, `${this.label(chat, jid)} — aguardando pagamento`, { agente: this.name }).catch(() => {});
     } catch (e) {
       this.log('❌ Falha ao gerar cobrança:', e.message);
       await this.typeAndSend(jid, 'Ai, deu um probleminha pra gerar seu pagamento agora 😕 Já já te mando, tá?', false);
@@ -621,6 +630,8 @@ export class Agent {
         this.log(`📱 Aguardando QR Code — escaneie pelo painel (http://localhost:${this.cfg.port})`);
       }
       if (connection === 'open') {
+        if (this.downAlerted) { this.downAlerted = false; notify('sistema', `✅ ${this.name}: WhatsApp reconectado`, 'O bot voltou a responder.', { agente: this.name }).catch(() => {}); }
+        clearTimeout(this.downTimer);
         Object.assign(this.status, { state: 'conectado', qr: null, me: sock.user?.id?.split(':')[0] || null, since: Date.now() });
         this.log(`✅ Conectado (${this.status.me})`);
       }
@@ -630,9 +641,14 @@ export class Agent {
         if (this.stopped) return;
         if (code === DisconnectReason.loggedOut) {
           this.log('🚪 Sessão desconectada no celular. Gerando novo QR...');
+          notify('sistema', `🚪 ${this.name}: WhatsApp desconectado`, 'A sessão foi encerrada no celular. Abra o painel no Mac e escaneie o QR Code de novo.', { agente: this.name }).catch(() => {});
           fs.rmSync(this.authDir, { recursive: true, force: true });
         } else {
           this.log(`🔌 Conexão caiu (código ${code}). Reconectando...`);
+          clearTimeout(this.downTimer);
+          this.downTimer = setTimeout(() => {
+            if (this.status.state !== 'conectado' && !this.stopped) { this.downAlerted = true; notify('sistema', `🔌 ${this.name}: WhatsApp fora do ar`, 'O bot está sem conexão há 5 minutos e tentando reconectar. Confira a internet do Mac.', { agente: this.name }).catch(() => {}); }
+          }, 5 * 60_000);
         }
         setTimeout(() => this.connect().catch((e) => this.log('❌', e.message)), 3000);
       }

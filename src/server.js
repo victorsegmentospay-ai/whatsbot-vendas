@@ -1,5 +1,6 @@
 // Painel de administração + API + webhook do gateway.
 import http from 'node:http';
+import QRCode from 'qrcode';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -11,6 +12,7 @@ import { orders } from './store.js';
 import { loadLearning, saveLearning } from './learn.js';
 import { list, getAgent, createAgent, removeAgent, deliverOrder } from './agents.js';
 import { scheduler } from './aiqueue.js';
+import { appKeys, checkToken, addDevice, removeDevice, listDevices, listEvents, notify, APP_URL } from './notify.js';
 import { loadPreviews, addPreviewFromStream, updatePreview, removePreview, previewFile } from './previews.js';
 
 const ADMIN_HTML = path.resolve('public', 'admin.html');
@@ -129,6 +131,36 @@ export function startServer({ net }) {
       }
       if (route === 'GET /health') return send(res, 200, { ok: true });
 
+      // ---- app do celular (PWA): acesso pelo túnel com token ----
+      if (url.pathname.startsWith('/api/app/')) {
+        const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, x-app-token', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
+        if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+        const reply = (code, data) => { res.writeHead(code, { ...cors, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(data)); };
+        if (!checkToken(req.headers['x-app-token'])) return reply(401, { error: 'Aparelho não pareado. Gere um novo código no painel do Mac.' });
+        if (route === 'GET /api/app/info') return reply(200, { ok: true, vapid: appKeys().pub, agentes: list().map((a) => a.publicStatus()) });
+        if (route === 'POST /api/app/subscribe') {
+          const { sub, nome } = await readJson(req, 64 * 1024);
+          const id = addDevice(sub, nome);
+          console.log(`📱 Aparelho pareado ao app: ${nome || id}`);
+          return reply(200, { ok: true, id });
+        }
+        if (route === 'POST /api/app/test') { const n = await notify('teste', '🔔 Notificação de teste', 'Tudo certo! Você vai receber os avisos do bot aqui.'); return reply(200, { ok: true, enviados: n }); }
+        if (route === 'GET /api/app/feed') {
+          const all = orders.list();
+          const pagos = all.filter((o) => o.status === 'pago');
+          const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+          const pagosHoje = pagos.filter((o) => (o.paidAt || 0) >= hoje.getTime());
+          const soma = (l) => Math.round(l.reduce((s, o) => s + Number(o.valor || 0), 0) * 100) / 100;
+          return reply(200, {
+            ok: true,
+            resumo: { hoje: soma(pagosHoje), vendasHoje: pagosHoje.length, total: soma(pagos), vendas: pagos.length, pendentes: all.filter((o) => o.status !== 'pago' && Date.now() - (o.createdAt || o.criadoEm || 0) < 24 * 3600e3).length },
+            agentes: list().map((a) => ({ nome: a.name, estado: a.publicStatus().state })),
+            eventos: listEvents(80),
+          });
+        }
+        return reply(404, { error: 'Rota do app não encontrada' });
+      }
+
       // ---- painel: só local (ou com senha) ----
       const viaTunnel = Boolean(req.headers['cf-ray'] || req.headers['cf-connecting-ip']);
       if (viaTunnel && !config.adminPassword) return send(res, 403, { error: 'Painel disponível só no computador do bot' });
@@ -137,6 +169,15 @@ export function startServer({ net }) {
         return res.end('Senha necessária');
       }
 
+      if (route === 'GET /api/pareamento') {
+        const base = process.env.PUBLIC_URL || '';
+        if (!base) return send(res, 200, { ok: false, error: 'O túnel ainda não está ativo. Aguarde alguns segundos e tente de novo.', aparelhos: listDevices().map(({ sub, ...d }) => d) });
+        const link = `${APP_URL}#b=${encodeURIComponent(base)}&t=${encodeURIComponent(appKeys().token)}`;
+        const qr = await QRCode.toDataURL(link, { margin: 1, width: 300 });
+        return send(res, 200, { ok: true, link, qr, aparelhos: listDevices().map(({ sub, ...d }) => d) });
+      }
+      if (route === 'POST /api/pareamento/teste') { const n = await notify('teste', '🔔 Notificação de teste', 'Tudo certo! Você vai receber os avisos do bot aqui.'); return send(res, 200, { ok: true, enviados: n }); }
+      if (route === 'POST /api/pareamento/remover') { removeDevice((await readJson(req)).id); return send(res, 200, { ok: true }); }
       if (route === 'GET /' || route === 'GET /admin') return send(res, 200, fs.readFileSync(ADMIN_HTML, 'utf8'), 'text/html; charset=utf-8');
 
       // ---- global ----

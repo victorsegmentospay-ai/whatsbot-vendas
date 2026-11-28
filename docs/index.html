@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Avisos do Bot</title>
+<meta name="theme-color" content="#0d0b10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Avisos">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.png">
+<style>
+  :root{--bg:#0d0b10;--panel:#16131b;--panel2:#1d1924;--line:#2a2433;--text:#efeaf4;--muted:#9a90a8;--accent:#ff4f8b;--accent2:#ff8a5c;--ok:#3ddc97;--warn:#ffc94d;--bad:#ff5c6c}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+  body{padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 28px)}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  header img{width:40px;height:40px;border-radius:11px}
+  header h1{font-size:20px;margin:0;letter-spacing:-.2px}
+  header .st{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+  .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)} .dot.bad{background:var(--bad)} .dot.warn{background:var(--warn)}
+  header .sp{flex:1}
+  .ib{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;width:40px;height:40px;font-size:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:15px;margin:0 0 6px}
+  .card p{margin:4px 0;color:var(--muted);font-size:14px}
+  .hl{border-color:rgba(255,79,139,.45);background:linear-gradient(160deg,rgba(255,79,139,.12),rgba(255,138,92,.06))}
+  .btn{display:block;width:100%;border:0;border-radius:13px;padding:14px;font-size:16px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2));margin-top:12px}
+  .btn.ghost{background:var(--panel2);border:1px solid var(--line);color:var(--text);font-weight:500}
+  .btn:disabled{opacity:.6}
+  input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;color:var(--text);padding:12px;font-size:15px;margin-top:10px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .stat .v{font-size:22px;font-weight:700;letter-spacing:-.4px}
+  .stat .l{font-size:12px;color:var(--muted);margin-top:2px}
+  .stat.big{grid-column:1/-1;background:linear-gradient(150deg,rgba(255,79,139,.18),rgba(255,138,92,.08));border-color:rgba(255,79,139,.4)}
+  .stat.big .v{font-size:30px}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin:4px 0 10px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:7px 13px;font-size:13px}
+  .chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .ev{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .ev:last-child{border-bottom:0}
+  .ev .ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;flex:none;background:var(--panel2)}
+  .ev .t{font-weight:600;font-size:14.5px}
+  .ev .b{color:var(--muted);font-size:13.5px;white-space:pre-line;margin-top:2px;word-break:break-word}
+  .ev .h{color:var(--muted);font-size:12px;margin-top:3px}
+  .tp-venda .ic{background:rgba(61,220,151,.15)} .tp-mimo .ic{background:rgba(255,79,139,.18)} .tp-chamada .ic{background:rgba(120,140,255,.18)}
+  .tp-quente .ic{background:rgba(255,138,92,.18)} .tp-alerta .ic,.tp-sistema .ic{background:rgba(255,201,77,.15)}
+  .agents{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .ag{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;display:flex;align-items:center;gap:7px}
+  .empty{text-align:center;color:var(--muted);padding:26px 8px;font-size:14px}
+  .small{font-size:12.5px;color:var(--muted)}
+  .hide{display:none!important}
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:11px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;max-width:90vw}
+  .toast.on{opacity:1}
+  .steps{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:14px} .steps li{margin:4px 0}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="">
+  <div><h1>Avisos do Bot</h1><div class="st"><span class="dot" id="dot"></span><span id="stTxt">carregando…</span></div></div>
+  <div class="sp"></div>
+  <button class="ib" id="btnRefresh" aria-label="Atualizar">↻</button>
+</header>
+
+<div class="card hl hide" id="cardIos">
+  <h2>📲 Instale no iPhone para receber avisos</h2>
+  <ol class="steps">
+    <li>Toque no botão <b>Compartilhar</b> (quadrado com a seta ⬆️) do Safari.</li>
+    <li>Escolha <b>Adicionar à Tela de Início</b> e confirme.</li>
+    <li>Abra o app <b>Avisos</b> pela tela de início e ative as notificações.</li>
+  </ol>
+</div>
+
+<div class="card hl hide" id="cardPair">
+  <h2>🔗 Parear com o bot</h2>
+  <p>No Mac, abra o painel do bot → aba <b>📱 App no celular</b> e escaneie o QR Code com a câmera. Ou cole aqui o link de pareamento:</p>
+  <input id="pairInput" placeholder="https://…#b=…&t=…" autocomplete="off" autocapitalize="off">
+  <button class="btn" id="btnPair">Parear</button>
+</div>
+
+<div class="card hl hide" id="cardNotif">
+  <h2>🔔 Ative as notificações</h2>
+  <p>Receba na hora: vendas, mimos, chamadas, leads quentes, Pix gerado e alertas do bot.</p>
+  <button class="btn" id="btnNotif">Ativar notificações</button>
+</div>
+
+<div id="main" class="hide">
+  <div class="stats">
+    <div class="stat big"><div class="v" id="sHoje">—</div><div class="l">Vendido hoje · <span id="sVendasHoje">0</span> venda(s)</div></div>
+    <div class="stat"><div class="v" id="sTotal">—</div><div class="l">Total vendido · <span id="sVendas">0</span></div></div>
+    <div class="stat"><div class="v" id="sPend">—</div><div class="l">Pix aguardando (24h)</div></div>
+  </div>
+
+  <div class="card" id="cardAgents"><h2>Agentes</h2><div class="agents" id="agents"></div><p class="small hide" id="offline"></p></div>
+
+  <div class="card">
+    <h2>Atividade</h2>
+    <div class="chips" id="chips"></div>
+    <div id="events"></div>
+  </div>
+
+  <div class="card">
+    <h2>Notificações</h2>
+    <p id="notifState">—</p>
+    <button class="btn ghost" id="btnTest">Enviar notificação de teste</button>
+    <button class="btn ghost" id="btnRepair">Parear de novo</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ICON = { venda: '💰', mimo: '🎁', chamada: '📹', quente: '🔥', pix: '🧾', alerta: '⚠️', sistema: '🔌', teste: '🔔' };
+const FILTERS = [['todos', 'Tudo'], ['venda', '💰 Vendas'], ['mimo', '🎁 Mimos'], ['chamada', '📹 Chamadas'], ['quente', '🔥 Quentes'], ['pix', '🧾 Pix'], ['alerta', '⚠️ Alertas']];
+let filtro = 'todos';
+let serverEvents = [];
+
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2800); }
+
+// ---------- dados salvos no aparelho (compartilhados com o service worker) ----------
+async function store() { try { const r = await (await caches.open('dados')).match('/__store'); return r ? await r.json() : { eventos: [], base: '' }; } catch { return { eventos: [], base: '' }; } }
+async function saveStore(s) { try { await (await caches.open('dados')).put('/__store', new Response(JSON.stringify(s), { headers: { 'content-type': 'application/json' } })); } catch {} }
+
+function cfg() { try { return JSON.parse(localStorage.getItem('cfg') || '{}'); } catch { return {}; } }
+function setCfg(c) { try { localStorage.setItem('cfg', JSON.stringify(c)); } catch {} }
+
+function parsePair(text) {
+  try {
+    const h = String(text).includes('#') ? String(text).split('#')[1] : String(text);
+    const p = new URLSearchParams(h);
+    const b = p.get('b'), t = p.get('t');
+    return b && t ? { base: b.replace(/\/$/, ''), token: t } : null;
+  } catch { return null; }
+}
+
+async function currentBase() {
+  const s = await store();
+  return s.base || cfg().base || '';
+}
+
+async function api(path, opts = {}) {
+  const base = await currentBase();
+  const token = cfg().token;
+  if (!base || !token) throw new Error('não pareado');
+  const r = await fetch(base + path, { ...opts, headers: { 'content-type': 'application/json', 'x-app-token': token, ...(opts.headers || {}) }, signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('Erro ' + r.status));
+  return d;
+}
+
+function b64ToBytes(b64) {
+  const p = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+async function enableNotifications() {
+  const btn = $('#btnNotif'); btn.disabled = true; btn.textContent = 'Ativando…';
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      throw new Error(isIOS ? 'No iPhone, instale o app na tela de início primeiro (veja as instruções acima).' : 'Este navegador não aceita notificações. Use o Chrome.');
+    }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error('Permissão de notificação negada. Libere nas configurações do celular.');
+    const reg = await navigator.serviceWorker.ready;
+    const info = await api('/api/app/info');
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) { try { await sub.unsubscribe(); } catch {} }
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(info.vapid) });
+    const nome = isIOS ? 'iPhone' : (/android/i.test(navigator.userAgent) ? 'Android' : 'Navegador');
+    await api('/api/app/subscribe', { method: 'POST', body: JSON.stringify({ sub: sub.toJSON(), nome }) });
+    setCfg({ ...cfg(), push: true });
+    toast('Notificações ativadas ✅');
+    await api('/api/app/test', { method: 'POST' }).catch(() => {});
+  } catch (e) {
+    toast(e.message === 'não pareado' ? 'Pareie com o bot primeiro' : e.message);
+  } finally { btn.disabled = false; btn.textContent = 'Ativar notificações'; render(); }
+}
+
+function timeAgo(t) {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return 'agora';
+  if (s < 3600) return Math.floor(s / 60) + ' min';
+  if (s < 86400) return Math.floor(s / 3600) + ' h';
+  return new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+async function renderEvents() {
+  const s = await store();
+  const map = new Map();
+  [...serverEvents, ...(s.eventos || [])].forEach((e) => { if (e && e.id && !map.has(e.id)) map.set(e.id, e); });
+  let list = [...map.values()].sort((a, b) => (b.em || 0) - (a.em || 0));
+  if (filtro !== 'todos') list = list.filter((e) => e.tipo === filtro || (filtro === 'alerta' && e.tipo === 'sistema'));
+  $('#events').innerHTML = list.length ? list.slice(0, 120).map((e) => `
+    <div class="ev tp-${esc(e.tipo)}"><div class="ic">${ICON[e.tipo] || '🔔'}</div>
+      <div style="min-width:0"><div class="t">${esc(e.titulo)}</div>${e.corpo ? `<div class="b">${esc(e.corpo)}</div>` : ''}<div class="h">${timeAgo(e.em)}${e.agente ? ' · ' + esc(e.agente) : ''}</div></div>
+    </div>`).join('') : '<div class="empty">Nada por aqui ainda. Quando acontecer uma venda, um mimo ou um alerta, aparece aqui.</div>';
+}
+
+function renderChips() {
+  $('#chips').innerHTML = FILTERS.map(([k, l]) => `<button class="chip ${filtro === k ? 'on' : ''}" data-k="${k}">${l}</button>`).join('');
+  $('#chips').querySelectorAll('.chip').forEach((b) => b.onclick = () => { filtro = b.dataset.k; renderChips(); renderEvents(); });
+}
+
+async function refresh() {
+  const c = cfg();
+  if (!c.token) return;
+  try {
+    const d = await api('/api/app/feed');
+    serverEvents = d.eventos || [];
+    $('#sHoje').textContent = brl(d.resumo.hoje); $('#sVendasHoje').textContent = d.resumo.vendasHoje;
+    $('#sTotal').textContent = brl(d.resumo.total); $('#sVendas').textContent = d.resumo.vendas + ' venda(s)';
+    $('#sPend').textContent = d.resumo.pendentes;
+    $('#agents').innerHTML = d.agentes.map((a) => `<span class="ag"><span class="dot ${a.estado === 'conectado' ? 'ok' : a.estado === 'qr' ? 'warn' : 'bad'}"></span>${esc(a.nome)} · ${a.estado === 'conectado' ? 'online' : a.estado === 'qr' ? 'precisa do QR' : a.estado}</span>`).join('');
+    const allOk = d.agentes.every((a) => a.estado === 'conectado');
+    $('#dot').className = 'dot ' + (allOk ? 'ok' : 'warn');
+    $('#stTxt').textContent = allOk ? 'bot online · atualizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'atenção: algum agente desconectado';
+    $('#offline').classList.add('hide');
+    try { localStorage.setItem('ultimoResumo', JSON.stringify({ r: d.resumo, a: d.agentes })); } catch {}
+  } catch (e) {
+    $('#dot').className = 'dot bad';
+    $('#stTxt').textContent = 'sem contato com o bot agora';
+    const o = $('#offline'); o.classList.remove('hide');
+    o.textContent = e.message === 'não pareado' ? '' : 'Não consegui falar com o bot agora. O Mac pode estar desligado/sem internet, ou o endereço do bot mudou — ele se atualiza sozinho na próxima notificação. O histórico abaixo fica salvo no celular.';
+  }
+  renderEvents();
+  if ('clearAppBadge' in navigator) { try { navigator.clearAppBadge(); } catch {} }
+  const s = await store(); if (s.naoLidas) { s.naoLidas = 0; saveStore(s); }
+}
+
+async function render() {
+  const c = cfg();
+  const paired = Boolean(c.token);
+  $('#cardIos').classList.toggle('hide', !(isIOS && !standalone));
+  $('#cardPair').classList.toggle('hide', paired);
+  const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  let subscribed = false;
+  try { const reg = await navigator.serviceWorker.getRegistration(); subscribed = Boolean(reg && await reg.pushManager.getSubscription()); } catch {}
+  const needNotif = paired && !(perm === 'granted' && subscribed);
+  $('#cardNotif').classList.toggle('hide', !needNotif || (isIOS && !standalone));
+  $('#main').classList.toggle('hide', !paired);
+  $('#notifState').textContent = perm === 'granted' && subscribed ? '✅ Ativas neste aparelho.' : perm === 'denied' ? '🚫 Bloqueadas. Libere nas configurações do celular (Notificações → Avisos).' : 'Ainda não ativadas.';
+  if (!paired) { $('#dot').className = 'dot'; $('#stTxt').textContent = 'não pareado'; }
+}
+
+async function pairWith(text) {
+  const p = parsePair(text);
+  if (!p) return toast('Link de pareamento inválido');
+  setCfg({ ...cfg(), base: p.base, token: p.token });
+  const s = await store(); s.base = p.base; await saveStore(s);
+  toast('Pareado ✅');
+  await render(); refresh();
+}
+
+// ---------- início ----------
+(async () => {
+  if ('serviceWorker' in navigator) { try { await navigator.serviceWorker.register('sw.js'); } catch (e) { console.warn(e); } }
+  const fromHash = parsePair(location.hash);
+  if (fromHash) {
+    const c = cfg();
+    if (c.token !== fromHash.token || c.base !== fromHash.base) await pairWith(location.hash);
+  }
+  renderChips();
+  await render();
+  try { const u = JSON.parse(localStorage.getItem('ultimoResumo') || 'null'); if (u) { $('#sHoje').textContent = brl(u.r.hoje); $('#sTotal').textContent = brl(u.r.total); $('#sPend').textContent = u.r.pendentes; } } catch {}
+  renderEvents();
+  refresh();
+  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (m) => { if (m.data?.type === 'novo-evento') refresh(); });
+})();
+
+$('#btnNotif').onclick = enableNotifications;
+$('#btnPair').onclick = () => pairWith($('#pairInput').value.trim());
+$('#btnRefresh').onclick = () => { refresh(); toast('Atualizando…'); };
+$('#btnTest').onclick = async () => { try { const d = await api('/api/app/test', { method: 'POST' }); toast(d.enviados ? 'Teste enviado 🔔' : 'Nenhum aparelho com notificação ativa'); } catch (e) { toast(e.message); } };
+$('#btnRepair').onclick = () => { $('#cardPair').classList.remove('hide'); $('#pairInput').focus(); };
+</script>
+</body>
+</html>
