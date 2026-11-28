@@ -1,0 +1,59 @@
+// Leitura de sinais de venda feita pelo CÓDIGO (não depende da IA acertar).
+// Gera uma instrução direta para a próxima resposta: criar conexão, criar desejo
+// ou fazer a oferta agora. Modelos menores seguem instruções diretas muito melhor.
+
+const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+const BUY = /(quanto (e|eh|custa|fica|sai|ta|tá|cobra)|qual (o )?(preco|valor)|\bpreco\b|\bvalor\b|como (faco|faz|que faz|consigo) (pra|para) (ver|ter|comprar|assinar|entrar|acessar)|como funciona|onde (compro|assino|vejo|pago)|quero (ver|comprar|assinar|o vip|o pack|entrar|pagar|o plano)|(me )?(passa|manda|envia) (o )?(pix|link)|tem (pack|vip|plano)|aceita pix|como pago|vou (comprar|assinar|pegar))/;
+const PERMISSION = /(quer que eu|posso te|te conto|te mostro|quer saber|quer ver|quer conhecer|quer uma previa|quer espiar|curioso pra|te falo)/;
+const ACCEPT = /^\s*(sim|siim+|s+|quero|quero sim|claro|manda|conta|me conta|bora|pode|pode sim|aham|uhum|com certeza|mostra|me mostra|fala|ss|opa|demais|quero muito|obvio|lógico|logico)\b/;
+const HOT = /(🔥|😍|😏|🥵|😈|🤤|❤️|😘|💋|\bsexy\b|gostos[ao]|delicia|maravilhos[ao]|linda|perfeita|curto|adoro|amo|gosto muito|tesao|safad|provocante|quero muito|imagina)/g;
+const COLD = /^\s*(ok|okay|blz|beleza|hm+|hum+|ah|aff|kk+|haha+|rs+|nada|sei la|talvez|depois|vou ver)\s*[.!?]*\s*$/;
+
+/**
+ * @param {Array<{role:string, content:string}>} history  conversa (última = mensagem do lead)
+ * @param {object} state  leitura anterior { fase, interesse, ofertas, ultimaOfertaHa, gostos }
+ * @returns {{ directive: string|null, floor: number|null, signal: string|null }}
+ */
+export function readSignals(history, state = {}) {
+  let li = history.length - 1;
+  while (li >= 0 && history[li].role !== 'user') li--;
+  const lastUser = li >= 0 ? String(history[li].content || '') : '';
+  let ai = li - 1;
+  while (ai >= 0 && history[ai].role !== 'assistant') ai--;
+  const prevAssistant = ai >= 0 ? String(history[ai].content || '') : '';
+  const u = norm(lastUser);
+  const a = norm(prevAssistant);
+  const gostos = state.gostos ? ` (ele já disse que gosta de: ${state.gostos})` : '';
+  const recentOffer = state.ultimaOfertaHa != null && state.ultimaOfertaHa < 3;
+
+  if (BUY.test(u)) {
+    return {
+      signal: 'compra', floor: 9,
+      directive: `SINAL DE COMPRA. Nesta resposta faça a OFERTA: em uma frase desperte vontade pelo conteúdo que combina com ele${gostos}, apresente a opção que você recomenda para ele com o preço (pode citar as outras em seguida, de forma breve) e pergunte se pode mandar o Pix. Marque [[OFERTA]]. Não faça pergunta de descoberta.`,
+    };
+  }
+  if (PERMISSION.test(a) && ACCEPT.test(u)) {
+    return {
+      signal: 'aceitou', floor: 8,
+      directive: `ELE ACEITOU saber mais. Entregue agora: descreva com sensualidade e sem conteúdo explícito o que você guardou para ele${gostos} (2 frases que façam ele imaginar e sentir vontade) e, em seguida, apresente a opção ideal para ele com o preço e pergunte se ele quer. Marque [[OFERTA]]. Não faça outra pergunta de descoberta.`,
+    };
+  }
+  const hot = (lastUser.match(HOT) || []).length + (lastUser.length > 60 ? 1 : 0);
+  if (COLD.test(u)) {
+    return {
+      signal: 'frio', floor: null,
+      directive: `ELE ESFRIOU (resposta curta). Não ofereça nada agora. Reaproxime com leveza: algo divertido ou um carinho e uma pergunta simples sobre ele.`,
+    };
+  }
+  if (hot >= 1 && (state.fase === 'conexao' || !state.fase)) {
+    return {
+      signal: 'esquentando', floor: hot >= 2 ? 7 : 6,
+      directive: `ELE ESTÁ ESQUENTANDO. Passe para a fase DESEJO: reaja ao que ele disse com empolgação, faça ele se sentir especial, crie antecipação ligando o gosto dele${gostos} ao que você guarda só para quem é VIP, e termine pedindo permissão de forma provocante ("quer que eu te conte o que eu separei?").`,
+    };
+  }
+  if (!recentOffer && (state.interesse ?? 0) >= 8 && state.ofertas === 0) {
+    return { signal: 'quente', floor: 8, directive: 'ELE ESTÁ QUENTE e você ainda não ofereceu. Faça a OFERTA da opção ideal para ele nesta resposta, com carinho, e marque [[OFERTA]].' };
+  }
+  return { signal: null, floor: null, directive: null };
+}

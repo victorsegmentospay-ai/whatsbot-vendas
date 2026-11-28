@@ -1,5 +1,6 @@
 import { config, setting } from './config.js';
 import { scheduler, PRIORITY } from './aiqueue.js';
+import { readSignals } from './sales.js';
 
 // Provedores compatíveis com o formato OpenAI (chat/completions).
 // groq e gemini têm plano GRATUITO; anthropic é pago.
@@ -63,7 +64,7 @@ Regras de ritmo: não ofereça na fase CONEXÃO sem sinal de compra; depois de u
 - Quando ele escolher (ou pedir link/pix/como pagar), diga que vai mandar e marque [[CHECKOUT:id_do_plano]]. NÃO escreva link: o sistema gera e envia. Se ele não disser qual opção, pergunte antes.
 - Se houver ASSINATURAS e PACKS, explique a diferença de forma simples (assinatura = tudo por um período; pack = um conjunto específico, paga uma vez) e indique a que combina com o gosto dele.
 ${state ? `
-ESTADO DESTA CONVERSA (sua leitura anterior): fase ${state.fase || 'conexao'}, interesse ${state.interesse ?? '?'}/10, mensagens do lead até agora: ${state.msgsLead ?? '?'}, ofertas já feitas: ${state.ofertas || 0}${state.ultimaOfertaHa != null ? ` (última há ${state.ultimaOfertaHa} mensagens dele)` : ''}${state.gostos ? `\nO que ele já contou que gosta: ${state.gostos}` : ''}
+ESTADO DESTA CONVERSA (sua leitura anterior): fase ${state.fase || 'conexao'}, interesse ${state.interesse ?? '?'}/10, mensagens do lead até agora: ${state.msgsLead ?? '?'}, ofertas já feitas: ${state.ofertas || 0}${state.ultimaOfertaHa != null ? ` (última há ${state.ultimaOfertaHa} mensagens dele)` : ''}${state.gostos ? `\nO que ele já contou que gosta: ${state.gostos}` : ''}${state.diretiva ? `\n\n>>> INSTRUÇÃO PARA ESTA RESPOSTA (prioridade máxima, siga): ${state.diretiva}` : ''}
 ` : ''}${ctx.negotiation ? `
 NEGOCIAÇÃO (quando ele achar caro ou disser que não pode pagar):
 1. Acolha sem pressionar ("entendo, sem problema 💛") e entenda o que ele mais quer ver e quanto ele consegue investir hoje.
@@ -156,8 +157,15 @@ export async function complete(system, messages, { maxTokens = 800, json = false
 /** Gera a resposta de atendimento para um agente. */
 export async function generateReply(ctx, history, leadName, state = null) {
   const messages = history.map(({ role, content }) => ({ role, content }));
-  const { text, provider } = await complete(systemPrompt(ctx, leadName, state), messages, { maxTokens: 700 });
-  return { ...parseReply(text), provider };
+  const sig = readSignals(history, state || {});
+  const st = { ...(state || {}), diretiva: sig.directive };
+  const { text, provider } = await complete(systemPrompt(ctx, leadName, st), messages, { maxTokens: 700 });
+  const r = { ...parseReply(text), provider, signal: sig.signal };
+  // a leitura do código prevalece quando os sinais são claros
+  if (sig.floor != null && (r.interesse ?? 0) < sig.floor) r.interesse = sig.floor;
+  if ((sig.signal === 'compra' || sig.signal === 'aceitou') && !['oferta', 'fechamento'].includes(r.fase)) r.fase = 'oferta';
+  if (sig.signal === 'esquentando' && (!r.fase || r.fase === 'conexao')) r.fase = 'desejo';
+  return r;
 }
 
 export function parseReply(raw) {
