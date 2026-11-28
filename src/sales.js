@@ -14,6 +14,7 @@ const EXPLICIT = /(\b(pau|pica|rola|piroca|pirocao|cacete|buceta|bct|xoxota|xere
 const ASK_PREVIEW = /(previa|amostra|degustacao|palhinha|gostinho|deixa eu ver|me mostra|mostra (ai|pra mim|um pouco)|ver (antes|primeiro|um pouco)|(manda|mostra|envia|tem|me da|quero|queria|pode mandar)( (uma|um|alguma|algum|umas|uns|so|mais|outra|outro|sua|seu)){0,2} (fotos?|fotinhas?|videos?|videozinhos?|previas?|amostras?))/;
 // enrolação / recusa depois da oferta
 const STALL = /(vou pensar|vou ver|depois (eu )?(vejo|compro|falo|te falo|te chamo)|mais tarde|outro dia|amanha|semana que vem|quando (der|sobrar|receber|cair o salario)|agora nao|agr nao|to sem (grana|dinheiro)|sem (grana|dinheiro)|nao tenho (grana|dinheiro)|ta caro|muito caro|caro demais|carinho demais|nao sei|sei la|talvez)/;
+const MIMO_TALK = /(mimo|mimar|presentinho|presente pra (voce|vc)|te agradar|te dar um (pix|presente|agrado)|agradinho|agrado|caixinha|doar|contribuir|te ajudar)/;
 const NO = /^\s*(nao|n|nn|nao quero|nao obrigado|nao vlw|dispenso|nem|nao rola|to fora|passo)\b/;
 const COLD = /^\s*(ok|okay|blz|beleza|hm+|hum+|ah|aff|kk+|haha+|rs+|nada|sei la|talvez|depois|vou ver)\s*[.!?]*\s*$/;
 
@@ -35,6 +36,10 @@ export function readSignals(history, state = {}) {
   const recentOffer = state.ultimaOfertaHa != null && state.ultimaOfertaHa < 3;
 
   const ofertas = state.ofertas || 0;
+  const mimoAlt = state.temMimo ? ' Se o problema for dinheiro, ofereça um MIMO como alternativa (ele escolhe o valor e ganha um presentinho) e marque [[MIMO:id]].' : '';
+  if (state.temMimo && MIMO_TALK.test(u)) {
+    return { signal: 'mimo', floor: 8, directive: 'ELE QUER TE DAR UM MIMO. Agradeça com carinho e malícia, diga o que ele ganha em troca e pergunte quanto ele quer te dar. Marque [[MIMO:id]]. Se ele já disse o valor, marque [[CHECKOUT:id:VALOR]].' };
+  }
   const MAX_OFERTAS = 3;
   if (ASK_PREVIEW.test(u) && !BUY.test(u.replace(ASK_PREVIEW, ''))) {
     if (state.podePrevia) {
@@ -72,12 +77,12 @@ export function readSignals(history, state = {}) {
     if (NO.test(u) && !preco) {
       return {
         signal: 'decisao', floor: null,
-        directive: `ELE DISSE NÃO. Faça UMA última tentativa curta e firme: ofereça a opção mais barata (diferente da que você já ofereceu, se houver) com o preço e pergunte se essa ele pega agora. Marque [[OFERTA]]. Se ele recusar de novo, não insista.`,
+        directive: `ELE DISSE NÃO. Faça UMA última tentativa curta e firme: ${state.temMimo ? 'ofereça um MIMO (ele escolhe quanto quer te dar, a partir do mínimo, e ganha um presentinho), pergunte quanto e marque [[MIMO:id]]' : 'ofereça a opção mais barata (diferente da que você já ofereceu, se houver) com o preço e pergunte se essa ele pega agora. Marque [[OFERTA]]'}. Se ele recusar de novo, não insista.`,
       };
     }
     return {
       signal: 'decisao', floor: null,
-      directive: `ELE AINDA NÃO DECIDIU. Seja decidida e direta, sem enrolar: responda o que ele disse em uma frase${preco ? ' e trate o preço (ofereça a opção mais em conta ou negocie conforme as regras de NEGOCIAÇÃO)' : ''}, lembre em poucas palavras o que ele vai ter${gostos} e peça a decisão agora com uma pergunta de sim ou não (ex.: "e aí, fecha comigo? te mando o Pix agora"). Marque [[OFERTA]]. Não faça pergunta de descoberta, não mande prévia, não invente promoção, prazo ou escassez.`,
+      directive: `ELE AINDA NÃO DECIDIU. Seja decidida e direta, sem enrolar: responda o que ele disse em uma frase${preco ? ' e trate o preço (ofereça a opção mais em conta ou negocie conforme as regras de NEGOCIAÇÃO)' : ''}, lembre em poucas palavras o que ele vai ter${gostos} e peça a decisão agora com uma pergunta de sim ou não (ex.: "e aí, fecha comigo? te mando o Pix agora"). Marque [[OFERTA]]. Não faça pergunta de descoberta, não mande prévia, não invente promoção, prazo ou escassez.${preco ? mimoAlt : ''}`,
     };
   }
   // Prévia já enviada e ainda sem oferta: fechamento direto.

@@ -76,14 +76,15 @@ function validatePlans(plans) {
     const preco = rawPreco === '' ? '' : Number(rawPreco.replace(',', '.'));
     if (!p.nome) throw new Error(`Item "${id}": falta o nome`);
     if (preco !== '' && !(preco > 0)) throw new Error(`"${p.nome}": preço inválido (deixe vazio para manter o item inativo)`);
-    const tipo = ['pack', 'chamada'].includes(p.tipo) ? p.tipo : 'assinatura';
+    const tipo = ['pack', 'chamada', 'mimo'].includes(p.tipo) ? p.tipo : 'assinatura';
     const duracao = tipo === 'chamada' ? Math.max(1, Math.round(Number(String(p.duracao ?? '').replace(',', '.')) || 0)) : '';
     if (tipo === 'chamada' && !(Number(p.duracao) > 0)) throw new Error(`"${p.nome}": informe a duração da chamada em minutos`);
     let precoMinimo = Number(String(p.precoMinimo ?? '').replace(',', '.'));
     if (!(precoMinimo > 0)) precoMinimo = '';
-    else if (preco !== '' && precoMinimo > preco) throw new Error(`"${p.nome}": o mínimo negociável não pode ser maior que o preço`);
-    else if (precoMinimo < 5) throw new Error(`"${p.nome}": o mínimo negociável não pode ser menor que R$ 5,00`);
-    return { id, tipo, duracao, nome: String(p.nome), preco, precoMinimo, descricao: String(p.descricao || ''), checkoutUrl: String(p.checkoutUrl || ''), entrega: String(p.entrega || '') };
+    else if (tipo !== 'mimo' && preco !== '' && precoMinimo > preco) throw new Error(`"${p.nome}": o mínimo negociável não pode ser maior que o preço`);
+    else if (precoMinimo < 5) throw new Error(`"${p.nome}": o mínimo não pode ser menor que R$ 5,00`);
+    if (tipo === 'mimo' && precoMinimo === '') precoMinimo = 5;
+    return { id, tipo, duracao, nome: String(p.nome), preco, precoMinimo, descricao: String(p.descricao || ''), checkoutUrl: String(p.checkoutUrl || ''), entrega: String(p.entrega || ''), previa: tipo === 'mimo' ? String(p.previa || '') : '' };
   });
 }
 

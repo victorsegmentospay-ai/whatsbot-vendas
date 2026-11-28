@@ -167,9 +167,9 @@
 
     <!-- PLANOS -->
     <section class="sec" id="s-planos">
-      <h1>Planos, packs e chamadas</h1><p class="sub">Assinaturas (acesso por período), packs (compra avulsa) e chamadas de vídeo (ao vivo, agendadas depois do pagamento). Item sem preço fica inativo e não aparece para o lead.</p>
+      <h1>Planos, packs e chamadas</h1><p class="sub">Assinaturas (acesso por período), packs (compra avulsa), chamadas de vídeo (ao vivo, agendadas depois do pagamento) e mimos (o lead escolhe quanto quer dar e o bot gera o Pix na hora). Item sem preço fica inativo, exceto o mimo.</p>
       <div id="planList"></div>
-      <div class="row"><button class="btn ghost" onclick="addPlan('assinatura')">+ Assinatura</button><button class="btn ghost" onclick="addPlan('pack')">+ Pack</button><button class="btn ghost" onclick="addPlan('chamada')">+ Chamada de vídeo</button><button class="btn" onclick="savePlans()">Salvar planos</button></div>
+      <div class="row"><button class="btn ghost" onclick="addPlan('assinatura')">+ Assinatura</button><button class="btn ghost" onclick="addPlan('pack')">+ Pack</button><button class="btn ghost" onclick="addPlan('chamada')">+ Chamada de vídeo</button><button class="btn ghost" onclick="addPlan('mimo')">+ 🎁 Mimo</button><button class="btn" onclick="savePlans()">Salvar planos</button></div>
     </section>
 
     <!-- PRÉVIAS -->
@@ -525,20 +525,24 @@ function renderPlans() {
   $('#planList').innerHTML = plans.length ? plans.map((p, i) => `
     <div class="plan">
       <div class="grid g3">
-        <div><label>Tipo</label><select onchange="plans[${i}].tipo=this.value;renderPlans()"><option value="assinatura" ${!['pack','chamada'].includes(p.tipo) ? 'selected' : ''}>Assinatura (período)</option><option value="pack" ${p.tipo === 'pack' ? 'selected' : ''}>Pack (compra avulsa)</option><option value="chamada" ${p.tipo === 'chamada' ? 'selected' : ''}>📹 Chamada de vídeo</option></select></div>
+        <div><label>Tipo</label><select onchange="plans[${i}].tipo=this.value;renderPlans()"><option value="assinatura" ${!['pack','chamada','mimo'].includes(p.tipo) ? 'selected' : ''}>Assinatura (período)</option><option value="pack" ${p.tipo === 'pack' ? 'selected' : ''}>Pack (compra avulsa)</option><option value="chamada" ${p.tipo === 'chamada' ? 'selected' : ''}>📹 Chamada de vídeo</option><option value="mimo" ${p.tipo === 'mimo' ? 'selected' : ''}>🎁 Mimo (lead escolhe o valor)</option></select></div>
         <div><label>Nome</label><input value="${esc(p.nome)}" placeholder="Ex.: VIP Mensal / Pack Lingerie" oninput="plans[${i}].nome=this.value"></div>
         <div><label>Identificador</label><input value="${esc(p.id)}" oninput="plans[${i}].id=this.value"></div>
-        <div><label>Preço (R$) ${!(Number(p.preco) > 0) ? '<span style="color:var(--warn)">· inativo até ter preço</span>' : ''}</label><input value="${esc(p.preco)}" inputmode="decimal" placeholder="preencha o valor" oninput="plans[${i}].preco=this.value"></div>
+        ${p.tipo === 'mimo' ? `<div><label>Valor mínimo do mimo (R$)</label><input value="${esc(p.precoMinimo)}" inputmode="decimal" placeholder="5" oninput="plans[${i}].precoMinimo=this.value"></div>
+        <div><label>Valor sugerido (opcional)</label><input value="${esc(p.preco)}" inputmode="decimal" placeholder="ex.: 20" oninput="plans[${i}].preco=this.value"></div>
+        <div><label>Prévia de recompensa (enviada após o pagamento)</label><select onchange="plans[${i}].previa=this.value"><option value="">— nenhuma (você envia manualmente) —</option>${(AG.previas || []).map((v) => `<option value="${v.id}" ${p.previa === v.id ? 'selected' : ''}>${esc(v.legenda || v.nome || v.id)} (${v.tipo === 'video' ? 'vídeo' : 'foto'})</option>`).join('')}</select></div>` : `<div><label>Preço (R$) ${!(Number(p.preco) > 0) ? '<span style="color:var(--warn)">· inativo até ter preço</span>' : ''}</label><input value="${esc(p.preco)}" inputmode="decimal" placeholder="preencha o valor" oninput="plans[${i}].preco=this.value"></div>`}
         ${p.tipo === 'chamada' ? `<div><label>Duração (minutos)</label><input value="${esc(p.duracao)}" inputmode="numeric" oninput="plans[${i}].duracao=this.value"></div>` : ''}
-        <div><label>Mínimo negociável (R$)</label><input value="${esc(p.precoMinimo)}" inputmode="decimal" placeholder="vazio = mínimo do agente" oninput="plans[${i}].precoMinimo=this.value"></div>
+        ${p.tipo === 'mimo' ? '' : `<div><label>Mínimo negociável (R$)</label><input value="${esc(p.precoMinimo)}" inputmode="decimal" placeholder="vazio = mínimo do agente" oninput="plans[${i}].precoMinimo=this.value"></div>`}
       </div>
-      <div style="margin-top:12px"><label>Descrição (o que inclui, sem termos explícitos)</label><input value="${esc(p.descricao)}" oninput="plans[${i}].descricao=this.value"></div>
-      <div style="margin-top:12px"><label>Link de checkout fixo (só no modo "link fixo")</label><input value="${esc(p.checkoutUrl)}" placeholder="https://..." oninput="plans[${i}].checkoutUrl=this.value"></div>
-      <div style="margin-top:12px"><label>${p.tipo === 'chamada' ? 'Mensagem após o pagamento (vazio = pergunta o melhor dia e horário)' : 'Mensagem de entrega após o pagamento (com o link de acesso)'}</label><textarea class="prose" style="min-height:70px" oninput="plans[${i}].entrega=this.value">${esc(p.entrega)}</textarea></div>
+      <div style="margin-top:12px"><label>${p.tipo === 'mimo' ? 'O que ele ganha em troca do mimo' : 'Descrição (o que inclui, sem termos explícitos)'}</label><input value="${esc(p.descricao)}" oninput="plans[${i}].descricao=this.value"></div>
+      ${p.tipo === 'mimo' ? '' : `<div style="margin-top:12px"><label>Link de checkout fixo (só no modo "link fixo")</label><input value="${esc(p.checkoutUrl)}" placeholder="https://..." oninput="plans[${i}].checkoutUrl=this.value"></div>`}
+      <div style="margin-top:12px"><label>${p.tipo === 'mimo' ? 'Mensagem de agradecimento após o pagamento (vazio = agradecimento padrão)' : p.tipo === 'chamada' ? 'Mensagem após o pagamento (vazio = pergunta o melhor dia e horário)' : 'Mensagem de entrega após o pagamento (com o link de acesso)'}</label><textarea class="prose" style="min-height:70px" oninput="plans[${i}].entrega=this.value">${esc(p.entrega)}</textarea></div>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn danger sm" onclick="plans.splice(${i},1);renderPlans()">Remover</button></div>
     </div>`).join('') : '<div class="card empty">Nenhum plano. Adicione o primeiro.</div>';
 }
-function addPlan(tipo) { plans.push({ id: ({ pack: 'pack', chamada: 'chamada' }[tipo] || 'plano') + (plans.length + 1), tipo, nome: tipo === 'chamada' ? 'Chamada de vídeo' : '', preco: '', precoMinimo: '', duracao: tipo === 'chamada' ? 10 : '', descricao: '', checkoutUrl: '', entrega: tipo === 'chamada' ? '' : 'Pagamento confirmado! 🎉 Seu acesso: [COLE AQUI O LINK DE ACESSO]' }); renderPlans(); }
+function addPlan(tipo) {
+  if (tipo === 'mimo') { plans.push({ id: 'mimo' + (plans.length + 1), tipo, nome: 'Mimo', preco: '', precoMinimo: 5, duracao: '', descricao: 'Um presentinho especial que eu separo só pra quem me mima 🎁', checkoutUrl: '', entrega: '', previa: '' }); return renderPlans(); }
+  plans.push({ id: ({ pack: 'pack', chamada: 'chamada' }[tipo] || 'plano') + (plans.length + 1), tipo, nome: tipo === 'chamada' ? 'Chamada de vídeo' : '', preco: '', precoMinimo: '', duracao: tipo === 'chamada' ? 10 : '', descricao: '', checkoutUrl: '', entrega: tipo === 'chamada' ? '' : 'Pagamento confirmado! 🎉 Seu acesso: [COLE AQUI O LINK DE ACESSO]' }); renderPlans(); }
 async function savePlans() {
   try { const r = await api('/api/agent/planos' + q(), { planos: plans }); plans = r.planos; renderPlans(); toast('Planos salvos ✅'); refresh(false); } catch (e) { toast(e.message, 1); }
 }

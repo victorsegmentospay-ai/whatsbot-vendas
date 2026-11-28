@@ -17,7 +17,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import { makeConfig, setting, isWithinWorkHours, AGENT_FIELDS } from './config.js';
 import { generateReply } from './ai.js';
-import { getPlan, brl, plansForPrompt, minPrice } from './plans.js';
+import { getPlan, brl, plansForPrompt, minPrice, loadPlans, mimoMin } from './plans.js';
 import { createCharge, newRef, validDocument, looksLikeDocument } from './payments.js';
 import { createStore, orders } from './store.js';
 import { loadLearning, learningCycle } from './learn.js';
@@ -31,6 +31,15 @@ const LEARN_EVERY_MS = 10 * 60 * 1000;
 
 const YES = /^\s*(?:k+\s+|haha\s+)?(s|sim|ss|simm+|siim+|tenho|confirmo|claro|com certeza|obvio|óbvio|logico|lógico|aham|uhum|sou|sou sim|sou maior|yes|y|maior|\+?18|1[89]|[2-9]\d)\b/i;
 // idade dita espontaneamente na conversa ("tenho 25 anos", "25 anos", "sou maior de idade")
+/** Valor em reais digitado pelo lead ("20", "R$ 15,50", "uns 30 reais", "50 conto"). Ignora idade, horários e CPF. */
+function parseMoney(text) {
+  const t = String(text || '').toLowerCase();
+  if (/\d{3}\.?\d{3}\.?\d{3}-?\d{2}/.test(t) || t.length > 80) return null;
+  const m = t.match(/r\$\s*(\d{1,4}(?:[.,]\d{1,2})?)/) || t.match(/(?:^|[^\d])(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:reais|real|conto|pila|contos|r\$)?(?![\d:h]|\s*(?:anos?|min|hora|h\b|%))/);
+  if (!m) return null;
+  const v = Number(m[1].replace(',', '.'));
+  return v > 0 ? Math.round(v * 100) / 100 : null;
+}
 const STATED_ADULT = /(tenho\s+(1[89]|[2-9]\d)\s*(anos)?\b|^\s*(1[89]|[2-9]\d)\s*anos?\s*[.!]*\s*$|sou maior( de idade)?\b|\bsou de maior\b)/i;
 const STATED_MINOR = /(tenho\s+(1[0-7])\s*(anos)?\b|\b(1[0-7])\s*anos\b|sou menor( de idade)?\b|menor de idade)/i;
 const NO = /^\s*(n|n[aã]o|nao|nop|menor|sou menor|tenho 1[0-7]|1[0-7]|no)(?![a-z0-9])/i;
@@ -162,6 +171,7 @@ export class Agent {
       ofertas: chat.offers || 0, ultimaOfertaHa: chat.lastOfferMsg != null ? (chat.msgCount || 0) - chat.lastOfferMsg : null,
       gostos: (chat.gostos || []).join(', '),
       previasEnviadas: (chat.previews || []).length, previasLimite: this.cfg.previewLimit,
+      temMimo: loadPlans(this.dir).some((p) => p.tipo === 'mimo'),
       podePrevia: (chat.previews || []).length < this.cfg.previewLimit && previewsForPrompt(this.dir, chat.previews || []) !== '',
       chamadaPendente: chat.callPending || null,
       idadeConfirmada: chat.age === 'ok',
@@ -179,7 +189,7 @@ export class Agent {
   }
 
   /** Envia uma prévia (foto/vídeo) para o lead, respeitando limite e envio único. */
-  async sendPreview(jid, id) {
+  async sendPreview(jid, id, { force = false } = {}) {
     const chat = this.store.getChat(jid);
     const sent = chat.previews || [];
     if (chat.age === 'bloqueado') return false;
@@ -190,7 +200,7 @@ export class Agent {
       this.log(`🔞 Prévia aguardando ${this.label(chat, jid)} confirmar 18+`);
       return false;
     }
-    if (sent.includes(id) || sent.length >= this.cfg.previewLimit) return false;
+    if (!force && (sent.includes(id) || sent.length >= this.cfg.previewLimit)) return false;
     const p = previewFile(this.dir, id);
     if (!p) { this.log(`⚠️  IA pediu prévia inexistente: ${id}`); return false; }
     try {
@@ -287,7 +297,21 @@ export class Agent {
     }
     // Preço negociado: nunca acima do preço cheio nem abaixo do mínimo (piso garantido pelo sistema).
     let plan = base;
-    if (offered && this.cfg.negotiation && offered < Number(base.preco)) {
+    if (base.tipo === 'mimo') {
+      const min = mimoMin(base);
+      const v = Math.round(Number(offered) * 100) / 100;
+      if (!(v > 0) || v < min) {
+        this.store.updateChat(jid, { mimoPending: base.id, mimoAsks: 0 }, false);
+        const msg = v > 0 ? `ah amor, o mimo é a partir de ${brl(min)} 🥺 consegue esse?` : 'quanto você quer me dar de mimo, amor? 🥰';
+        await this.typeAndSend(jid, msg, false);
+        this.store.pushHistory(jid, 'assistant', msg, this.cfg.historyLimit);
+        return;
+      }
+      const val = Math.min(v, 5000);
+      plan = { ...base, preco: val, precoOriginal: val };
+      this.store.updateChat(jid, { mimoPending: null }, false);
+      this.log(`🎁 Mimo de ${brl(val)} escolhido por ${this.label(chat, jid)}`);
+    } else if (offered && this.cfg.negotiation && offered < Number(base.preco)) {
       const floor = minPrice(base, this.cfg.negotiationMin);
       const price = Math.max(floor, Math.round(offered * 100) / 100);
       plan = { ...base, preco: price, precoOriginal: base.preco };
@@ -314,7 +338,7 @@ export class Agent {
       const fill = (t) => t.replaceAll('{plano}', plan.nome).replaceAll('{preco}', brl(plan.preco)).replaceAll('{link}', charge.link || '');
       if (charge.link) await this.typeAndSend(jid, fill(this.cfg.checkoutMessage), false);
       if (charge.pix) {
-        if (!charge.link) await this.typeAndSend(jid, fill(this.cfg.pixMessage), false);
+        if (!charge.link) await this.typeAndSend(jid, plan.tipo === 'mimo' ? `Ownn, obrigada amor 🥰 Aqui está o Pix do seu mimo (${brl(plan.preco)}). É só copiar o código abaixo e colar no app do seu banco. Assim que cair, te mando seu presentinho 🎁` : fill(this.cfg.pixMessage), false);
         if (charge.qrImage) {
           try {
             const sent = await this.sock.sendMessage(jid, { image: { url: charge.qrImage }, caption: 'QR Code do Pix' });
@@ -340,12 +364,15 @@ export class Agent {
     this.store.logLead(order.jid, 'pago', `${order.plano} ${brl(order.valor)} (${order.ref})`);
     this.log(`💰 PAGO: ${order.plano} ${brl(order.valor)} — ${this.label(chat, order.jid)}`);
     const isCall = plan?.tipo === 'chamada';
+    const isMimo = plan?.tipo === 'mimo';
     if (isCall) this.store.updateChat(order.jid, { callPending: `${plan.nome}${plan.duracao ? `, ${plan.duracao} min` : ''}` }, false);
-    let entrega = plan?.entrega || (isCall
+    let entrega = plan?.entrega || (isMimo
+      ? 'Recebi seu mimo! 🥰 Obrigada, amor… você é um fofo. Toma esse presentinho só pra você 🎁'
+      : isCall
       ? 'Pagamento confirmado! 🎉 Que delícia, vou amar te ver 💛 Me diz o melhor dia e horário pra nossa chamada?'
       : 'Pagamento confirmado! 🎉 Em instantes te envio seu acesso.');
     // link de acesso ainda não cadastrado: confirma e avisa o dono para enviar manualmente
-    const missingLink = !isCall && (/\[[^\]]*(LINK|COLE AQUI)[^\]]*\]/i.test(entrega) || /acesso:\s*$/i.test(entrega.trim()));
+    const missingLink = !isCall && !isMimo && (/\[[^\]]*(LINK|COLE AQUI)[^\]]*\]/i.test(entrega) || /acesso:\s*$/i.test(entrega.trim()));
     if (missingLink) {
       entrega = 'Pagamento confirmado! 🎉 Obrigada, amor 💛 Já já te mando seu acesso aqui mesmo, tá?';
       await this.alertOwner(`⚠️ ENVIE O ACESSO MANUALMENTE: ${order.plano} foi pago por ${this.label(chat, order.jid)}, mas o item não tem link de acesso cadastrado.`);
@@ -354,11 +381,17 @@ export class Agent {
       await this.typeAndSend(order.jid, entrega, false);
       this.store.pushHistory(order.jid, 'assistant', entrega, this.cfg.historyLimit);
       orders.update(order.ref, { entregue: true });
+      if (isMimo) {
+        if (plan.previa && previewFile(this.dir, plan.previa)) await this.sendPreview(order.jid, plan.previa, { force: true });
+        else if (!/https?:\/\//.test(plan.entrega || '')) await this.alertOwner(`🎁 ENVIE O MIMO MANUALMENTE para ${this.label(chat, order.jid)} (pagou ${brl(order.valor)}). Dica: escolha uma prévia de recompensa no item Mimo do painel para o bot enviar sozinho.`);
+      }
     } catch (e) {
       this.log('❌ Falha ao entregar acesso:', e.message);
       orders.update(order.ref, { entregue: false, erroEntrega: e.message });
     }
-    await this.alertOwner(isCall
+    await this.alertOwner(isMimo
+      ? `🎁 MIMO RECEBIDO! ${brl(order.valor)}\nCliente: ${this.label(chat, order.jid)}`
+      : isCall
       ? `📹 CHAMADA VENDIDA! ${order.plano}${plan?.duracao ? ` (${plan.duracao} min)` : ''} — ${brl(order.valor)}\nCliente: ${this.label(chat, order.jid)}\nO bot vai perguntar o melhor horário e te avisar.`
       : `💰 VENDA! ${order.plano} — ${brl(order.valor)}\nCliente: ${this.label(chat, order.jid)}`);
   }
@@ -388,6 +421,22 @@ export class Agent {
     this.busy.add(jid);
     try {
       const chat = this.store.getChat(jid);
+      // Valor de mimo digitado pelo lead: gera o Pix na hora, sem passar pela IA.
+      {
+        const lastText = chat.history.at(-1)?.content || '';
+        const mimos = loadPlans(this.dir).filter((p) => p.tipo === 'mimo');
+        const talksMimo = mimos.length && /(mimo|presente|agrado|pix pra (voce|vc|você))/i.test(lastText);
+        const mimoId = chat.mimoPending || (talksMimo ? mimos[0].id : null);
+        const v = mimoId ? parseMoney(lastText) : null;
+        if (mimoId && v) {
+          await this.sendCheckout(jid, mimoId, v);
+          return;
+        }
+        if (chat.mimoPending) {
+          const asks = (chat.mimoAsks || 0) + 1;
+          this.store.updateChat(jid, asks >= 3 ? { mimoPending: null, mimoAsks: 0 } : { mimoAsks: asks }, false);
+        }
+      }
       let r;
       // Se o lead mandar mais mensagens enquanto a IA pensa, junta e pensa de novo (no máximo 2x).
       for (let round = 0; round < 3; round++) {
@@ -417,6 +466,10 @@ export class Agent {
         this.log(`✅ ${this.label(chat, jid)} confirmou 18+ na conversa`);
       }
       if (r.signal === 'pediu_previa') r.preview = this.previewFor(this.store.getChat(jid)) || r.preview;
+      if (r.mimo && !r.checkout) {
+        const mp = getPlan(this.dir, r.mimo) || loadPlans(this.dir).find((p) => p.tipo === 'mimo');
+        if (mp) this.store.updateChat(jid, { mimoPending: mp.id, mimoAsks: 0 }, false);
+      }
       if (r.preview) {
         try { await this.sendPreview(jid, r.preview); } catch (e) { this.log('⚠️  Falha ao enviar prévia:', e.message); }
       }

@@ -213,6 +213,7 @@ export function parseReply(raw) {
   const gosto = (raw.match(/\[\[GOSTO:\s*([^\]]{1,80})\]\]/i) || [])[1]?.trim() || null;
   const preview = (raw.match(/\[\[PREVIA:\s*([\w-]+)\s*\]\]/i) || [])[1] || null;
   const ageOk = /\[\[IDADE_OK\]\]/i.test(raw);
+  const mimo = (raw.match(/\[\[MIMO:\s*([\w-]+)\s*\]\]/i) || [])[1]?.toLowerCase() || null;
   const agenda = (raw.match(/\[\[AGENDA:\s*([^\]]{1,160})\]\]/i) || [])[1]?.trim() || null;
   const ck = raw.match(/\[\[CHECKOUT:([\w-]+)(?::\s*(?:R\$\s*)?([\d.,]+))?\]\]/i);
   const checkout = ck?.[1]?.toLowerCase() || null;
@@ -233,7 +234,7 @@ export function parseReply(raw) {
     .map((p) => p.trim())
     .filter(Boolean)
     .slice(0, 3);
-  return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout, checkoutPrice, fase, interesse, offered, gosto, preview, agenda, ageOk };
+  return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout, checkoutPrice, fase, interesse, offered, gosto, preview, agenda, ageOk, mimo };
 }
 
 /** Extrai o primeiro objeto JSON de um texto. */
