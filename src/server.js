@@ -11,25 +11,27 @@ import { orders } from './store.js';
 import { loadLearning, saveLearning } from './learn.js';
 import { list, getAgent, createAgent, removeAgent, deliverOrder } from './agents.js';
 import { scheduler } from './aiqueue.js';
+import { loadPreviews, addPreview, updatePreview, removePreview, previewFile } from './previews.js';
 
 const ADMIN_HTML = path.resolve('public', 'admin.html');
 const MAX_BODY = 1024 * 1024;
+const MAX_UPLOAD = 24 * 1024 * 1024; // base64 de até 16 MB
 
-function readBody(req) {
+function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) { reject(new Error('Corpo muito grande')); req.destroy(); } else chunks.push(c);
+      if (size > limit) { reject(new Error('Corpo muito grande')); req.destroy(); } else chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
 }
 
-async function readJson(req) {
-  const raw = await readBody(req);
+async function readJson(req, limit) {
+  const raw = await readBody(req, limit);
   if (!raw) return {};
   try { return JSON.parse(raw); } catch { return Object.fromEntries(new URLSearchParams(raw)); }
 }
@@ -71,14 +73,18 @@ function validatePlans(plans) {
     if (!id) throw new Error(`Plano ${i + 1}: falta o identificador`);
     if (ids.has(id)) throw new Error(`Identificador repetido: ${id}`);
     ids.add(id);
-    const preco = Number(String(p.preco).replace(',', '.'));
-    if (!p.nome || !(preco > 0)) throw new Error(`Plano "${id}": nome e preço são obrigatórios`);
-    const tipo = p.tipo === 'pack' ? 'pack' : 'assinatura';
+    const rawPreco = String(p.preco ?? '').trim();
+    const preco = rawPreco === '' ? '' : Number(rawPreco.replace(',', '.'));
+    if (!p.nome) throw new Error(`Item "${id}": falta o nome`);
+    if (preco !== '' && !(preco > 0)) throw new Error(`"${p.nome}": preço inválido (deixe vazio para manter o item inativo)`);
+    const tipo = ['pack', 'chamada'].includes(p.tipo) ? p.tipo : 'assinatura';
+    const duracao = tipo === 'chamada' ? Math.max(1, Math.round(Number(String(p.duracao ?? '').replace(',', '.')) || 0)) : '';
+    if (tipo === 'chamada' && !(Number(p.duracao) > 0)) throw new Error(`"${p.nome}": informe a duração da chamada em minutos`);
     let precoMinimo = Number(String(p.precoMinimo ?? '').replace(',', '.'));
     if (!(precoMinimo > 0)) precoMinimo = '';
-    else if (precoMinimo > preco) throw new Error(`"${p.nome}": o mínimo negociável não pode ser maior que o preço`);
+    else if (preco !== '' && precoMinimo > preco) throw new Error(`"${p.nome}": o mínimo negociável não pode ser maior que o preço`);
     else if (precoMinimo < 5) throw new Error(`"${p.nome}": o mínimo negociável não pode ser menor que R$ 5,00`);
-    return { id, tipo, nome: String(p.nome), preco, precoMinimo, descricao: String(p.descricao || ''), checkoutUrl: String(p.checkoutUrl || ''), entrega: String(p.entrega || '') };
+    return { id, tipo, duracao, nome: String(p.nome), preco, precoMinimo, descricao: String(p.descricao || ''), checkoutUrl: String(p.checkoutUrl || ''), entrega: String(p.entrega || '') };
   });
 }
 
@@ -88,8 +94,9 @@ function agentState(a) {
     ...a.publicStatus(),
     settings: Object.fromEntries(AGENT_FIELDS.map((k) => [k, a.settings[k] ?? ''])),
     oferta: a.readOferta(),
-    planos: loadPlans(a.dir),
+    planos: loadPlans(a.dir, { all: true }),
     chats: a.store.listChats().slice(0, 300),
+    previas: loadPreviews(a.dir).map(({ arquivo, ...p }) => p),
     learningData: { playbook: learning.playbook, stats: learning.stats, updatedAt: learning.updatedAt, pending: learning.pending,
       recentes: learning.insights.slice(-10).reverse() },
   };
@@ -192,6 +199,29 @@ export function startServer({ net }) {
         const clean = validatePlans((await readJson(req)).planos);
         fs.writeFileSync(path.join(a.dir, 'planos.json'), JSON.stringify(clean, null, 2));
         return send(res, 200, { ok: true, planos: clean });
+      }
+      if (route === 'POST /api/agent/previas') {
+        const a = need();
+        const item = addPreview(a.dir, await readJson(req, MAX_UPLOAD));
+        return send(res, 200, { ok: true, id: item.id });
+      }
+      if (route === 'POST /api/agent/previas/update') {
+        const a = need();
+        const { id, ...patch } = await readJson(req);
+        updatePreview(a.dir, id, patch);
+        return send(res, 200, { ok: true });
+      }
+      if (route === 'POST /api/agent/previas/remove') {
+        const a = need();
+        removePreview(a.dir, (await readJson(req)).id);
+        return send(res, 200, { ok: true });
+      }
+      if (route === 'GET /api/agent/previa') {
+        const a = need();
+        const p = previewFile(a.dir, url.searchParams.get('id'));
+        if (!p) return send(res, 404, { error: 'Prévia não encontrada' });
+        res.writeHead(200, { 'content-type': p.mime, 'cache-control': 'private, max-age=300' });
+        return fs.createReadStream(p.path).pipe(res);
       }
       if (route === 'POST /api/agent/reconnect') {
         const a = need();

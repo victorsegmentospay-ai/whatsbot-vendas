@@ -36,7 +36,7 @@ export function readSignals(history, state = {}) {
   if (PERMISSION.test(a) && ACCEPT.test(u)) {
     return {
       signal: 'aceitou', floor: 8,
-      directive: `ELE ACEITOU saber mais. Entregue agora: descreva com sensualidade e sem conteúdo explícito o que você guardou para ele${gostos} (2 frases que façam ele imaginar e sentir vontade) e, em seguida, apresente a opção ideal para ele com o preço e pergunte se ele quer. Marque [[OFERTA]]. Não faça outra pergunta de descoberta.`,
+      directive: `ELE ACEITOU saber mais. Entregue agora: descreva com sensualidade e sem conteúdo explícito o que você guardou para ele${gostos} (2 frases que façam ele imaginar e sentir vontade)${state.podePrevia ? '; se houver uma prévia que combine com ele, envie-a com [[PREVIA:id]] e deixe a oferta para a próxima mensagem' : '; em seguida, apresente a opção ideal para ele com o preço e pergunte se ele quer. Marque [[OFERTA]]'}. Não faça outra pergunta de descoberta.`,
     };
   }
   const hot = (lastUser.match(HOT) || []).length + (lastUser.length > 60 ? 1 : 0);

@@ -92,7 +92,8 @@
     <nav id="nav">
       <button data-s="inicio" class="on">🏠 Início e conexão</button>
       <button data-s="persona">💋 Persona e oferta</button>
-      <button data-s="planos">💎 Planos e packs</button>
+      <button data-s="planos">💎 Planos, packs e chamadas</button>
+      <button data-s="previas">🖼️ Prévias</button>
       <button data-s="aprendizado">🧠 Aprendizado</button>
       <button data-s="conversas">💬 Conversas</button>
       <button data-s="simulador">🧪 Simulador</button>
@@ -159,9 +160,26 @@
 
     <!-- PLANOS -->
     <section class="sec" id="s-planos">
-      <h1>Planos e packs</h1><p class="sub">Assinaturas (acesso por período) e packs (compra avulsa). A mensagem de entrega é enviada automaticamente quando o pagamento é confirmado.</p>
+      <h1>Planos, packs e chamadas</h1><p class="sub">Assinaturas (acesso por período), packs (compra avulsa) e chamadas de vídeo (ao vivo, agendadas depois do pagamento). Item sem preço fica inativo e não aparece para o lead.</p>
       <div id="planList"></div>
-      <div class="row"><button class="btn ghost" onclick="addPlan('assinatura')">+ Assinatura</button><button class="btn ghost" onclick="addPlan('pack')">+ Pack</button><button class="btn" onclick="savePlans()">Salvar planos</button></div>
+      <div class="row"><button class="btn ghost" onclick="addPlan('assinatura')">+ Assinatura</button><button class="btn ghost" onclick="addPlan('pack')">+ Pack</button><button class="btn ghost" onclick="addPlan('chamada')">+ Chamada de vídeo</button><button class="btn" onclick="savePlans()">Salvar planos</button></div>
+    </section>
+
+    <!-- PRÉVIAS -->
+    <section class="sec" id="s-previas">
+      <h1>Prévias</h1><p class="sub">Fotos ou vídeos curtos que o agente envia na hora certa para despertar desejo (só para quem confirmou 18+, no máximo uma de cada por lead).</p>
+      <div class="card" style="border-color:rgba(255,201,77,.4)"><b>⚠️ Recomendação:</b> use prévias <b>sugestivas, não explícitas</b> (ensaio, bastidores, censuradas). Enviar mídia adulta pelo WhatsApp aumenta muito o risco de banimento do número.</div>
+      <div class="card">
+        <h3>Enviar nova prévia</h3>
+        <div class="grid g2">
+          <div><label>Arquivo (JPG, PNG, MP4 ou MOV, até 16 MB)</label><input type="file" id="pvFile" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"></div>
+          <div><label>Envio</label><label class="switch" style="margin-top:8px"><input type="checkbox" id="pvOnce" checked><span class="tr"></span><span>Visualização única (some depois de vista)</span></label></div>
+          <div><label>Descrição para o agente (o que aparece)</label><input id="pvLegenda" placeholder="Ex.: foto de lingerie vermelha de renda, rosto escondido"></div>
+          <div><label>Quando usar</label><input id="pvQuando" placeholder="Ex.: quando ele falar que gosta de lingerie"></div>
+        </div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="pvBtn" onclick="uploadPreview()">Enviar prévia</button></div>
+      </div>
+      <div id="pvList"></div>
     </section>
 
     <!-- APRENDIZADO -->
@@ -232,6 +250,10 @@
           <div><label>Mensagens que o agente lembra</label><input data-a="HISTORY_LIMIT" placeholder="30"></div>
           <div><label>Ignorar contatos salvos</label><select data-a="ONLY_UNKNOWN_CONTACTS"><option value="">Padrão (não)</option><option value="false">Não</option><option value="true">Sim</option></select></div>
         </div>
+      </div>
+      <div class="card">
+        <h3>Prévias</h3>
+        <div class="grid g2"><div><label>Máximo de prévias por lead</label><input data-a="PREVIEW_LIMIT" inputmode="numeric" placeholder="2"></div></div>
       </div>
       <div class="card">
         <h3>Negociação de preço</h3>
@@ -385,7 +407,7 @@ async function loadAgent(fill = true) {
   $('#hName').textContent = AG.name;
   $('#agentHead').innerHTML = `<span class="dot ${(STATE[AG.state] || ['bad'])[0]}"></span> Agente: <b style="color:var(--text)">${esc(AG.name)}</b> ${AG.me ? '· ' + esc(AG.me) : ''}`;
   renderStatus(AG);
-  renderStats(); renderChats(); renderLearning(fill); renderChecklist();
+  renderStats(); renderChats(); renderLearning(fill); renderChecklist(); renderPreviews();
   if (fill) {
     $$('[data-a]').forEach((el) => el.value = AG.settings[el.dataset.a] ?? '');
     $('#oferta').value = AG.oferta;
@@ -448,7 +470,9 @@ function renderChecklist() {
     [OV.aiConfigured, 'Chave de IA configurada (Inteligência)'],
     [!!AG.settings.PERSONA, 'Personalidade descrita (Persona e oferta)'],
     [AG.oferta && !/\[NOME\]/.test(AG.oferta), 'Base de conhecimento preenchida'],
-    [AG.planos.length > 0 && !AG.planos.some((p) => /COLE AQUI/.test(p.entrega)), 'Planos com link de acesso na entrega'],
+    [AG.planos.some((p) => Number(p.preco) > 0), 'Pelo menos um item com preço (Planos, packs e chamadas)'],
+    [!AG.planos.some((p) => Number(p.preco) > 0 && p.tipo !== 'chamada' && (/\[[^\]]*(LINK|COLE AQUI)/i.test(p.entrega) || /acesso:\s*$/i.test((p.entrega || '').trim()))), 'Itens ativos com link de acesso na entrega (sem link, você recebe aviso para enviar na mão)'],
+    [AG.settings.AGE_GATE !== 'false', 'Verificação de 18+ ligada (Ajustes do agente)'],
     [pm === 'omegapay' ? (set.OMEGAPAY_PUBLIC_KEY && set.OMEGAPAY_SECRET_KEY && !!g.OMEGAPAY_EMAIL) : pm === 'api' ? !!g.GATEWAY_CREATE_URL : AG.planos.every((p) => p.checkoutUrl), 'Pagamento configurado (Pagamento)'],
     [pm === 'link' || !!g.PUBLIC_URL || !!OV.tunnelUrl, 'Confirmação automática de pagamento ativa'],
   ];
@@ -489,21 +513,55 @@ function renderPlans() {
   $('#planList').innerHTML = plans.length ? plans.map((p, i) => `
     <div class="plan">
       <div class="grid g3">
-        <div><label>Tipo</label><select onchange="plans[${i}].tipo=this.value"><option value="assinatura" ${p.tipo !== 'pack' ? 'selected' : ''}>Assinatura (período)</option><option value="pack" ${p.tipo === 'pack' ? 'selected' : ''}>Pack (compra avulsa)</option></select></div>
+        <div><label>Tipo</label><select onchange="plans[${i}].tipo=this.value;renderPlans()"><option value="assinatura" ${!['pack','chamada'].includes(p.tipo) ? 'selected' : ''}>Assinatura (período)</option><option value="pack" ${p.tipo === 'pack' ? 'selected' : ''}>Pack (compra avulsa)</option><option value="chamada" ${p.tipo === 'chamada' ? 'selected' : ''}>📹 Chamada de vídeo</option></select></div>
         <div><label>Nome</label><input value="${esc(p.nome)}" placeholder="Ex.: VIP Mensal / Pack Lingerie" oninput="plans[${i}].nome=this.value"></div>
         <div><label>Identificador</label><input value="${esc(p.id)}" oninput="plans[${i}].id=this.value"></div>
-        <div><label>Preço (R$)</label><input value="${esc(p.preco)}" inputmode="decimal" oninput="plans[${i}].preco=this.value"></div>
+        <div><label>Preço (R$) ${!(Number(p.preco) > 0) ? '<span style="color:var(--warn)">· inativo até ter preço</span>' : ''}</label><input value="${esc(p.preco)}" inputmode="decimal" placeholder="preencha o valor" oninput="plans[${i}].preco=this.value"></div>
+        ${p.tipo === 'chamada' ? `<div><label>Duração (minutos)</label><input value="${esc(p.duracao)}" inputmode="numeric" oninput="plans[${i}].duracao=this.value"></div>` : ''}
         <div><label>Mínimo negociável (R$)</label><input value="${esc(p.precoMinimo)}" inputmode="decimal" placeholder="vazio = mínimo do agente" oninput="plans[${i}].precoMinimo=this.value"></div>
       </div>
       <div style="margin-top:12px"><label>Descrição (o que inclui, sem termos explícitos)</label><input value="${esc(p.descricao)}" oninput="plans[${i}].descricao=this.value"></div>
       <div style="margin-top:12px"><label>Link de checkout fixo (só no modo "link fixo")</label><input value="${esc(p.checkoutUrl)}" placeholder="https://..." oninput="plans[${i}].checkoutUrl=this.value"></div>
-      <div style="margin-top:12px"><label>Mensagem de entrega após o pagamento (com o link de acesso)</label><textarea class="prose" style="min-height:70px" oninput="plans[${i}].entrega=this.value">${esc(p.entrega)}</textarea></div>
+      <div style="margin-top:12px"><label>${p.tipo === 'chamada' ? 'Mensagem após o pagamento (vazio = pergunta o melhor dia e horário)' : 'Mensagem de entrega após o pagamento (com o link de acesso)'}</label><textarea class="prose" style="min-height:70px" oninput="plans[${i}].entrega=this.value">${esc(p.entrega)}</textarea></div>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn danger sm" onclick="plans.splice(${i},1);renderPlans()">Remover</button></div>
     </div>`).join('') : '<div class="card empty">Nenhum plano. Adicione o primeiro.</div>';
 }
-function addPlan(tipo) { plans.push({ id: (tipo === 'pack' ? 'pack' : 'plano') + (plans.length + 1), tipo, nome: '', preco: '', precoMinimo: '', descricao: '', checkoutUrl: '', entrega: 'Pagamento confirmado! 🎉 Seu acesso: ' }); renderPlans(); }
+function addPlan(tipo) { plans.push({ id: ({ pack: 'pack', chamada: 'chamada' }[tipo] || 'plano') + (plans.length + 1), tipo, nome: tipo === 'chamada' ? 'Chamada de vídeo' : '', preco: '', precoMinimo: '', duracao: tipo === 'chamada' ? 10 : '', descricao: '', checkoutUrl: '', entrega: tipo === 'chamada' ? '' : 'Pagamento confirmado! 🎉 Seu acesso: [COLE AQUI O LINK DE ACESSO]' }); renderPlans(); }
 async function savePlans() {
   try { const r = await api('/api/agent/planos' + q(), { planos: plans }); plans = r.planos; renderPlans(); toast('Planos salvos ✅'); refresh(false); } catch (e) { toast(e.message, 1); }
+}
+
+// ---------- prévias ----------
+function renderPreviews() {
+  const list = AG.previas || [];
+  $('#pvList').innerHTML = list.length ? `<div class="grid g3">${list.map((p) => {
+    const src = '/api/agent/previa' + q() + '&id=' + encodeURIComponent(p.id);
+    return `<div class="plan">
+      ${p.tipo === 'video' ? `<video src="${src}" style="width:100%;border-radius:10px;max-height:220px;background:#000" controls muted></video>` : `<img src="${src}" style="width:100%;border-radius:10px;max-height:220px;object-fit:cover">`}
+      <div style="margin-top:10px"><label>Descrição</label><input value="${esc(p.legenda)}" onchange="previewUpdate('${p.id}',{legenda:this.value})"></div>
+      <div style="margin-top:8px"><label>Quando usar</label><input value="${esc(p.quando)}" onchange="previewUpdate('${p.id}',{quando:this.value})"></div>
+      <div class="row" style="margin-top:10px;justify-content:space-between">
+        <label class="switch"><input type="checkbox" ${p.unica ? 'checked' : ''} onchange="previewUpdate('${p.id}',{unica:this.checked})"><span class="tr"></span><span style="font-size:12px">Visualização única</span></label>
+        <button class="btn danger sm" onclick="previewRemove('${p.id}')">Remover</button>
+      </div>
+    </div>`; }).join('')}</div>` : '<div class="card empty">Nenhuma prévia ainda. Envie a primeira acima.</div>';
+}
+async function uploadPreview() {
+  const f = $('#pvFile').files[0];
+  if (!f) return toast('Escolha um arquivo', 1);
+  if (f.size > 16 * 1024 * 1024) return toast('Arquivo maior que 16 MB', 1);
+  const b = $('#pvBtn'); b.disabled = true; b.textContent = 'Enviando…';
+  try {
+    const dados = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+    await api('/api/agent/previas' + q(), { mime: f.type, dados, legenda: $('#pvLegenda').value, quando: $('#pvQuando').value, unica: $('#pvOnce').checked });
+    $('#pvFile').value = ''; $('#pvLegenda').value = ''; $('#pvQuando').value = '';
+    toast('Prévia adicionada ✅'); await loadAgent(false); renderPreviews();
+  } catch (e) { toast(e.message, 1); } finally { b.disabled = false; b.textContent = 'Enviar prévia'; }
+}
+async function previewUpdate(id, patch) { try { await api('/api/agent/previas/update' + q(), { id, ...patch }); toast('Prévia atualizada ✅'); } catch (e) { toast(e.message, 1); } }
+async function previewRemove(id) {
+  if (!confirm('Remover esta prévia? Ela deixa de ser enviada (o arquivo fica guardado em previas/removidas).')) return;
+  try { await api('/api/agent/previas/remove' + q(), { id }); toast('Prévia removida'); await loadAgent(false); renderPreviews(); } catch (e) { toast(e.message, 1); }
 }
 
 // ---------- aprendizado ----------

@@ -21,6 +21,7 @@ import { getPlan, brl, plansForPrompt, minPrice } from './plans.js';
 import { createCharge, newRef, validDocument, looksLikeDocument } from './payments.js';
 import { createStore, orders } from './store.js';
 import { loadLearning, learningCycle } from './learn.js';
+import { previewsForPrompt, previewFile } from './previews.js';
 
 const logger = pino({ level: 'silent' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -103,8 +104,12 @@ export class Agent {
     try { return fs.readFileSync(path.join(this.dir, 'oferta.md'), 'utf8'); } catch { return ''; }
   }
 
-  context() {
+  context(jid = null) {
+    const chat = jid ? this.store.getChat(jid) : null;
+    const sent = chat?.previews || [];
+    const canPreview = !chat || sent.length < this.cfg.previewLimit;
     return {
+      previas: canPreview ? previewsForPrompt(this.dir, sent) : '',
       botName: this.cfg.botName,
       persona: this.cfg.persona,
       oferta: this.readOferta(),
@@ -153,7 +158,39 @@ export class Agent {
       fase: chat.fase || 'conexao', interesse: chat.interesse ?? null, msgsLead: chat.msgCount || 0,
       ofertas: chat.offers || 0, ultimaOfertaHa: chat.lastOfferMsg != null ? (chat.msgCount || 0) - chat.lastOfferMsg : null,
       gostos: (chat.gostos || []).join(', '),
+      previasEnviadas: (chat.previews || []).length, previasLimite: this.cfg.previewLimit,
+      podePrevia: (chat.previews || []).length < this.cfg.previewLimit && previewsForPrompt(this.dir, chat.previews || []) !== '',
+      chamadaPendente: chat.callPending || null,
+      idadeConfirmada: chat.age === 'ok',
     };
+  }
+
+  /** Envia uma prévia (foto/vídeo) para o lead, respeitando limite e envio único. */
+  async sendPreview(jid, id) {
+    const chat = this.store.getChat(jid);
+    const sent = chat.previews || [];
+    if (chat.age !== 'ok') { this.log(`🔞 Prévia bloqueada: ${this.label(chat, jid)} ainda não confirmou 18+`); return false; }
+    if (sent.includes(id) || sent.length >= this.cfg.previewLimit) return false;
+    const p = previewFile(this.dir, id);
+    if (!p) { this.log(`⚠️  IA pediu prévia inexistente: ${id}`); return false; }
+    const media = fs.readFileSync(p.path);
+    try {
+      await this.sock.presenceSubscribe(jid);
+      await this.sock.sendPresenceUpdate(p.tipo === 'video' ? 'recording' : 'composing', jid);
+    } catch {}
+    await sleep(rand(1500, 3000));
+    // respeita o mesmo ritmo de envio por número
+    const now = Date.now();
+    const at = Math.max(now, this.nextSendAt || 0);
+    this.nextSendAt = at + rand(900, 1600);
+    if (at > now) await sleep(at - now);
+    const msg = { [p.tipo]: media, mimetype: p.mime, ...(p.unica ? { viewOnce: true } : {}) };
+    const out = await this.sock.sendMessage(jid, msg);
+    if (out?.key?.id) this.botSentIds.add(out.key.id);
+    this.store.updateChat(jid, { previews: [...sent, id] }, false);
+    this.store.pushHistory(jid, 'assistant', `[enviei a prévia ${p.tipo === 'video' ? 'em vídeo' : 'em foto'}: ${p.legenda || id}]`, this.cfg.historyLimit);
+    this.log(`🖼️  Prévia ${id} enviada para ${this.label(chat, jid)}${p.unica ? ' (visualização única)' : ''}`);
+    return true;
   }
 
   updateSalesState(jid, r) {
@@ -173,7 +210,8 @@ export class Agent {
 
   // ---------- idade ----------
   async ageGate(jid, chat, text) {
-    if (!this.cfg.ageGate || chat.age === 'ok') return true;
+    if (chat.age === 'ok') return true;
+    if (!this.cfg.ageGate && chat.age !== 'perguntado' && chat.age !== 'bloqueado') return true;
     if (chat.age === 'bloqueado') return false;
     if (chat.age === 'perguntado') {
       if (NO.test(text)) {
@@ -185,6 +223,13 @@ export class Agent {
       }
       if (YES.test(text)) {
         this.store.updateChat(jid, { age: 'ok' });
+        if (chat.pendingAgePlan) {
+          const { id, price } = chat.pendingAgePlan;
+          this.store.updateChat(jid, { pendingAgePlan: null }, false);
+          this.store.pushHistory(jid, 'user', '(confirmei que tenho 18 anos ou mais)', this.cfg.historyLimit);
+          await this.sendCheckout(jid, id, price);
+          return false;
+        }
         if (chat.firstMessage) this.enqueue(jid, chat.firstMessage);
         this.enqueue(jid, '(confirmei que tenho 18 anos ou mais)');
         return false;
@@ -203,6 +248,12 @@ export class Agent {
     const base = getPlan(this.dir, planId);
     if (!base) {
       await this.alertOwner(`⚠️ O bot tentou vender o plano "${planId}", que não existe. Confira os planos no painel.`);
+      return;
+    }
+    // Sem idade confirmada, não gera cobrança: pergunta primeiro.
+    if (chat.age !== 'ok') {
+      this.store.updateChat(jid, { age: 'perguntado', pendingAgePlan: { id: base.id, price: offered || null } }, false);
+      await this.typeAndSend(jid, 'Antes de eu te mandar o Pix, só confirma pra mim, amor: você tem 18 anos ou mais? Responde *SIM* ou *NÃO* 🙂', false);
       return;
     }
     // Preço negociado: nunca acima do preço cheio nem abaixo do mínimo (piso garantido pelo sistema).
@@ -259,7 +310,17 @@ export class Agent {
     this.store.updateChat(order.jid, { status: 'comprou' });
     this.store.logLead(order.jid, 'pago', `${order.plano} ${brl(order.valor)} (${order.ref})`);
     this.log(`💰 PAGO: ${order.plano} ${brl(order.valor)} — ${this.label(chat, order.jid)}`);
-    const entrega = plan?.entrega || 'Pagamento confirmado! 🎉 Em instantes te envio seu acesso.';
+    const isCall = plan?.tipo === 'chamada';
+    if (isCall) this.store.updateChat(order.jid, { callPending: `${plan.nome}${plan.duracao ? `, ${plan.duracao} min` : ''}` }, false);
+    let entrega = plan?.entrega || (isCall
+      ? 'Pagamento confirmado! 🎉 Que delícia, vou amar te ver 💛 Me diz o melhor dia e horário pra nossa chamada?'
+      : 'Pagamento confirmado! 🎉 Em instantes te envio seu acesso.');
+    // link de acesso ainda não cadastrado: confirma e avisa o dono para enviar manualmente
+    const missingLink = !isCall && (/\[[^\]]*(LINK|COLE AQUI)[^\]]*\]/i.test(entrega) || /acesso:\s*$/i.test(entrega.trim()));
+    if (missingLink) {
+      entrega = 'Pagamento confirmado! 🎉 Obrigada, amor 💛 Já já te mando seu acesso aqui mesmo, tá?';
+      await this.alertOwner(`⚠️ ENVIE O ACESSO MANUALMENTE: ${order.plano} foi pago por ${this.label(chat, order.jid)}, mas o item não tem link de acesso cadastrado.`);
+    }
     try {
       await this.typeAndSend(order.jid, entrega, false);
       this.store.pushHistory(order.jid, 'assistant', entrega, this.cfg.historyLimit);
@@ -268,7 +329,9 @@ export class Agent {
       this.log('❌ Falha ao entregar acesso:', e.message);
       orders.update(order.ref, { entregue: false, erroEntrega: e.message });
     }
-    await this.alertOwner(`💰 VENDA! ${order.plano} — ${brl(order.valor)}\nCliente: ${this.label(chat, order.jid)}`);
+    await this.alertOwner(isCall
+      ? `📹 CHAMADA VENDIDA! ${order.plano}${plan?.duracao ? ` (${plan.duracao} min)` : ''} — ${brl(order.valor)}\nCliente: ${this.label(chat, order.jid)}\nO bot vai perguntar o melhor horário e te avisar.`
+      : `💰 VENDA! ${order.plano} — ${brl(order.valor)}\nCliente: ${this.label(chat, order.jid)}`);
   }
 
   // ---------- fluxo de resposta ----------
@@ -299,7 +362,7 @@ export class Agent {
       let r;
       // Se o lead mandar mais mensagens enquanto a IA pensa, junta e pensa de novo (no máximo 2x).
       for (let round = 0; round < 3; round++) {
-        r = await generateReply(this.context(), this.store.getChat(jid).history, chat.name, this.salesState(this.store.getChat(jid)));
+        r = await generateReply(this.context(jid), this.store.getChat(jid).history, chat.name, this.salesState(this.store.getChat(jid)));
         const more = this.buffers.get(jid);
         if (!more || round === 2) break;
         clearTimeout(more.timer);
@@ -319,6 +382,18 @@ export class Agent {
         this.store.logLead(jid, 'bloqueado_menor', incoming.slice(0, 200));
         this.log(`⛔ ${this.label(chat, jid)} indicou ser menor — bloqueado`);
         return;
+      }
+      if (r.ageOk && chat.age !== 'ok' && chat.age !== 'bloqueado') {
+        this.store.updateChat(jid, { age: 'ok' }, false);
+        this.log(`✅ ${this.label(chat, jid)} confirmou 18+ na conversa`);
+      }
+      if (r.preview) {
+        try { await this.sendPreview(jid, r.preview); } catch (e) { this.log('⚠️  Falha ao enviar prévia:', e.message); }
+      }
+      if (r.agenda) {
+        this.store.updateChat(jid, { callRequested: r.agenda }, false);
+        this.log(`📅 ${this.label(chat, jid)} pediu a chamada para: ${r.agenda}`);
+        await this.alertOwner(`📅 AGENDAR CHAMADA: ${this.label(chat, jid)}\nChamada: ${chat.callPending || 'vídeo'}\nHorário que ele pediu: ${r.agenda}\nResponda pra ele confirmando (o bot pausa quando você responde).`);
       }
       if (r.checkout) await this.sendCheckout(jid, r.checkout, r.checkoutPrice);
 
