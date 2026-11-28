@@ -1,4 +1,5 @@
 import { config, setting } from './config.js';
+import { scheduler, PRIORITY } from './aiqueue.js';
 
 // Provedores compatíveis com o formato OpenAI (chat/completions).
 // groq e gemini têm plano GRATUITO; anthropic é pago.
@@ -109,29 +110,22 @@ async function callProvider(name, system, messages, maxTokens = 800, json = fals
   return text.trim();
 }
 
-/** Chamada genérica com reserva automática entre provedores. */
-export async function complete(system, messages, { maxTokens = 800, json = false } = {}) {
-  const order = providerOrder();
-  if (!order.length) throw new Error('Nenhuma chave de IA configurada');
-  let lastErr;
-  for (const name of order) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        return { text: await callProvider(name, system, messages, maxTokens, json), provider: name };
-      } catch (e) {
-        lastErr = e;
-        // limite por minuto do plano grátis: espera o tempo pedido e tenta de novo
-        const wait = /\b429\b/.test(e.message) && Number((e.message.match(/try again in ([\d.]+)s/i) || [])[1]);
-        if (wait && wait <= 30 && attempt < 2) {
-          await new Promise((r) => setTimeout(r, (wait + 0.5) * 1000));
-          continue;
-        }
-        console.warn(`⚠️  IA ${name} falhou: ${e.message.slice(0, 160)}`);
-        break;
-      }
-    }
-  }
-  throw lastErr;
+/** Estimativa de tokens de uma chamada (entrada + saída). */
+function estimateTokens(system, messages, maxTokens, provider = config.provider) {
+  const chars = system.length + messages.reduce((s, m) => s + String(m.content).length + 8, 0);
+  const reasoning = provider === 'groq' && /gpt-oss/.test(setting('GROQ_MODEL', 'openai/gpt-oss-120b')) ? 400 : 0;
+  return Math.ceil(chars / 3.2) + Math.min(maxTokens, 500) + reasoning;
+}
+
+/**
+ * Chamada à IA pela fila compartilhada: respeita os limites de cada provedor,
+ * distribui entre eles e espera quando todos estão no limite.
+ */
+export async function complete(system, messages, { maxTokens = 800, json = false, priority = PRIORITY.reply } = {}) {
+  const providers = providerOrder();
+  if (!providers.length) throw new Error('Nenhuma chave de IA configurada');
+  const est = estimateTokens(system, messages, maxTokens);
+  return scheduler.run(async (name) => ({ text: await callProvider(name, system, messages, maxTokens, json), provider: name }), { providers, est, priority });
 }
 
 /** Gera a resposta de atendimento para um agente. */

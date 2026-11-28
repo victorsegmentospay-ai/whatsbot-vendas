@@ -86,6 +86,7 @@
     <div class="navlabel">Agentes (1 por número)</div>
     <div id="agentList"></div>
     <button class="newag" onclick="newAgent()">+ Novo agente</button>
+    <div id="iaQueue" style="color:var(--warn);font-size:12px;margin:8px 10px 0"></div>
 
     <div class="navlabel">Agente selecionado</div>
     <nav id="nav">
@@ -317,6 +318,18 @@
           <div><label>Modelo Claude</label><input data-g="AI_MODEL" placeholder="claude-haiku-5-5"></div>
         </div>
         <p class="hint">Chaves ficam só neste computador. Campo vazio = mantém a atual. Com vários agentes e aprendizado, cadastre Groq e Gemini para não esbarrar no limite grátis.</p>
+      </div>
+      <div class="card">
+        <h3>Capacidade e fila de respostas</h3>
+        <p class="hint" style="margin-top:-6px">O bot respeita o limite por minuto de cada IA, divide as respostas entre elas e, se todas estiverem no limite, coloca na fila e responde assim que liberar — nenhum lead fica sem resposta. Ajuste se você tiver um plano pago (limites maiores).</p>
+        <div class="grid g3">
+          <div><label>Respostas simultâneas</label><input data-g="AI_CONCURRENCY" placeholder="4"></div>
+          <div><label>Groq: tokens por minuto</label><input data-g="GROQ_TPM" placeholder="7500 (grátis: 8000)"></div>
+          <div><label>Groq: requisições por minuto</label><input data-g="GROQ_RPM" placeholder="28 (grátis: 30)"></div>
+          <div><label>Gemini: requisições por minuto</label><input data-g="GEMINI_RPM" placeholder="9 (grátis: ~10)"></div>
+          <div><label>Gemini: tokens por minuto</label><input data-g="GEMINI_TPM" placeholder="200000"></div>
+        </div>
+        <p id="iaStatus" style="margin:14px 0 0;color:var(--muted)">—</p>
       </div>
       <button class="btn" onclick="saveGlobal('IA salva')">Salvar</button>
     </section>
@@ -575,6 +588,11 @@ setInterval(async () => {
     const s = await api('/api/status');
     if (!OV) return;
     OV.agents = s.agents; OV.tunnelUrl = s.tunnelUrl; renderAgents(); renderTunnel();
+    if (s.ia) {
+      const cd = Object.entries(s.ia.cooldown || {}).map(([k, v]) => `${k} pausada ${v}s`).join(', ');
+      $('#iaStatus').textContent = `Agora: ${s.ia.rodando} respondendo, ${s.ia.naFila} na fila${cd ? ' · ' + cd : ''} · concluídas: ${s.ia.concluidas} · limites atingidos: ${s.ia.esperas429} · maior espera: ${Math.round(s.ia.maiorEsperaMs / 1000)}s`;
+      $('#iaQueue').textContent = s.ia.naFila ? `⏳ ${s.ia.naFila} resposta(s) na fila da IA` : '';
+    }
     const a = s.agents.find((x) => x.id === cur);
     if (a && AG) { Object.assign(AG, a); renderStatus(AG); renderChecklist(); }
   } catch {}

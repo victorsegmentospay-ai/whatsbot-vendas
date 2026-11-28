@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { complete, parseJson } from './ai.js';
+import { scheduler, PRIORITY } from './aiqueue.js';
 
 const MAX_INSIGHTS = 200;
 const PLAYBOOK_MAX = 2500;
@@ -44,7 +45,7 @@ Responda SOMENTE com JSON neste formato:
 
 export async function analyzeConversation(dir, chat, outcome) {
   const result = outcome === 'venda' ? 'VENDEU (pagamento confirmado)' : 'NÃO VENDEU (cliente parou de responder ou desistiu)';
-  const { text } = await complete(ANALYST, [{ role: 'user', content: `RESULTADO: ${result}\n\nCONVERSA:\n${transcript(chat.history)}` }], { maxTokens: 700, json: true });
+  const { text } = await complete(ANALYST, [{ role: 'user', content: `RESULTADO: ${result}\n\nCONVERSA:\n${transcript(chat.history)}` }], { maxTokens: 700, json: true, priority: PRIORITY.learning });
   const j = parseJson(text);
   const arr = (v) => (Array.isArray(v) ? v.map(String).map((s) => s.slice(0, 240)).slice(0, 6) : []);
   const insight = {
@@ -77,7 +78,7 @@ export async function consolidate(dir) {
     estatisticas: data.stats,
     analisesRecentes: recent.map(({ outcome, resumo, perfil, gostos, funcionou, evitar, objecoes, momento }) => ({ outcome, resumo, perfil, gostos, funcionou, evitar, objecoes, momento })),
   };
-  const { text } = await complete(EDITOR, [{ role: 'user', content: JSON.stringify(payload) }], { maxTokens: 1500, json: true });
+  const { text } = await complete(EDITOR, [{ role: 'user', content: JSON.stringify(payload) }], { maxTokens: 1500, json: true, priority: PRIORITY.learning });
   const j = parseJson(text);
   if (typeof j.playbook === 'string' && j.playbook.trim().length > 40) {
     data.playbook = j.playbook.trim();
@@ -101,6 +102,8 @@ export function pickCandidates(chats, now = Date.now()) {
 
 /** Roda um ciclo de aprendizado para um agente. */
 export async function learningCycle(agent, { max = 3, force = false } = {}) {
+  // aprendizado só roda com a fila de respostas tranquila (leads têm prioridade)
+  if (!force && scheduler.pendingReplies() > 0) return { analyzed: 0, skipped: true };
   const chats = agent.store.allChats();
   const candidates = pickCandidates(chats).slice(0, max);
   let analyzed = 0;

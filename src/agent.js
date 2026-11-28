@@ -116,6 +116,12 @@ export class Agent {
   // ---------- envio ----------
   async send(jid, text) {
     if (!this.sock || this.status.state !== 'conectado') throw new Error('WhatsApp desconectado');
+    // ritmo por número: intervalo mínimo entre mensagens enviadas (evita rajadas quando muitos leads falam juntos)
+    const now = Date.now();
+    const at = Math.max(now, this.nextSendAt || 0);
+    this.nextSendAt = at + rand(900, 1600);
+    if (at > now) await sleep(at - now);
+    if (!this.sock || this.status.state !== 'conectado') throw new Error('WhatsApp desconectado');
     const sent = await this.sock.sendMessage(jid, { text });
     if (sent?.key?.id) this.botSentIds.add(sent.key.id);
     return sent;
@@ -243,28 +249,38 @@ export class Agent {
     this.buffers.set(jid, buf);
   }
 
-  async flush(jid) {
+  async flush(jid, retry = 0) {
     if (this.busy.has(jid)) {
       const buf = this.buffers.get(jid);
-      if (buf) buf.timer = setTimeout(() => this.flush(jid), 2000);
+      if (buf) { clearTimeout(buf.timer); buf.timer = setTimeout(() => this.flush(jid), 2000); }
       return;
     }
     const buf = this.buffers.get(jid);
-    this.buffers.delete(jid);
-    if (!buf?.texts.length || this.store.isPaused(jid)) return;
+    if (buf) { clearTimeout(buf.timer); this.buffers.delete(jid); }
+    if (this.store.isPaused(jid)) return;
+    if (buf?.texts.length) this.store.pushHistory(jid, 'user', buf.texts.join('\n'), this.cfg.historyLimit);
+    const pending = () => this.store.getChat(jid).history.at(-1)?.role === 'user';
+    if (!pending()) return; // nada novo para responder (ex.: tentativa repetida já atendida)
 
     this.busy.add(jid);
     try {
       const chat = this.store.getChat(jid);
-      const incoming = buf.texts.join('\n');
-      this.store.pushHistory(jid, 'user', incoming, this.cfg.historyLimit);
-
-      const r = await generateReply(this.context(), this.store.getChat(jid).history, chat.name);
+      let r;
+      // Se o lead mandar mais mensagens enquanto a IA pensa, junta e pensa de novo (no máximo 2x).
+      for (let round = 0; round < 3; round++) {
+        r = await generateReply(this.context(), this.store.getChat(jid).history, chat.name);
+        const more = this.buffers.get(jid);
+        if (!more || round === 2) break;
+        clearTimeout(more.timer);
+        this.buffers.delete(jid);
+        this.store.pushHistory(jid, 'user', more.texts.join('\n'), this.cfg.historyLimit);
+      }
       if (this.store.isPaused(jid)) return;
+      const incoming = this.store.getChat(jid).history.at(-1)?.content || '';
 
       for (let i = 0; i < r.parts.length; i++) await this.typeAndSend(jid, r.parts[i], i === 0);
       if (r.parts.length) this.store.pushHistory(jid, 'assistant', r.parts.join('\n\n'), this.cfg.historyLimit);
-      this.log(`🤖 [${r.provider}] respondeu ${this.label(chat, jid)}`);
+      this.log(`🤖 [${r.provider}] respondeu ${this.label(chat, jid)}${retry ? ` (tentativa ${retry + 1})` : ''}`);
 
       if (r.minor) {
         this.store.updateChat(jid, { age: 'bloqueado', pausedUntil: Date.now() + FOREVER, status: 'bloqueado' });
@@ -286,8 +302,15 @@ export class Agent {
         await this.alertOwner(`🙋 ${this.label(chat, jid)} precisa de atendimento humano. O bot pausou nesse chat.\nPara reativar, mande *!bot* na conversa ou use o painel.`);
       }
     } catch (e) {
-      this.log('❌ Erro ao responder', jid, e.message);
-      await this.alertOwner(`⚠️ Falha ao responder ${jid}: ${e.message}`);
+      // Nenhum lead fica sem resposta: tenta de novo mais tarde.
+      if (retry < 4) {
+        const delay = 30_000 * (retry + 1);
+        this.log(`⏳ Não consegui responder ${jid} agora (${e.message.slice(0, 80)}). Tento de novo em ${delay / 1000}s.`);
+        setTimeout(() => this.flush(jid, retry + 1), delay);
+      } else {
+        this.log('❌ Desisti de responder', jid, e.message);
+        await this.alertOwner(`⚠️ Não consegui responder ${this.label(this.store.getChat(jid), jid)} depois de várias tentativas: ${e.message.slice(0, 200)}. Responda manualmente.`);
+      }
     } finally {
       this.busy.delete(jid);
     }

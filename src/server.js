@@ -10,6 +10,7 @@ import { generateReply } from './ai.js';
 import { orders } from './store.js';
 import { loadLearning, saveLearning } from './learn.js';
 import { list, getAgent, createAgent, removeAgent, deliverOrder } from './agents.js';
+import { scheduler } from './aiqueue.js';
 
 const ADMIN_HTML = path.resolve('public', 'admin.html');
 const MAX_BODY = 1024 * 1024;
@@ -136,7 +137,7 @@ export function startServer({ net }) {
           orders: orders.list().slice(0, 500),
         });
       }
-      if (route === 'GET /api/status') return send(res, 200, { agents: list().map((a) => a.publicStatus()), tunnelUrl: net.tunnelUrl });
+      if (route === 'GET /api/status') return send(res, 200, { agents: list().map((a) => a.publicStatus()), tunnelUrl: net.tunnelUrl, ia: scheduler.status() });
       if (route === 'POST /api/settings') {
         const body = await readJson(req);
         const patch = {};
