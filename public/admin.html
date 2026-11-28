@@ -3,25 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Painel do Bot</title>
+<title>Painel dos Agentes</title>
 <style>
   :root{--bg:#0d0b10;--panel:#16131b;--panel2:#1d1924;--line:#2a2433;--text:#efeaf4;--muted:#9a90a8;--accent:#ff4f8b;--accent2:#ff8a5c;--ok:#3ddc97;--warn:#ffc94d;--bad:#ff5c6c;--r:14px}
   *{box-sizing:border-box}
   body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;background:var(--bg);color:var(--text)}
   a{color:var(--accent)}
-  .app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
-  aside{background:var(--panel);border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin:0 8px 24px}
+  .app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;margin:0 8px 18px}
   .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;font-size:18px}
-  nav button{all:unset;display:flex;gap:10px;align-items:center;width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;color:var(--muted);cursor:pointer;margin-bottom:2px}
+  .navlabel{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 10px 6px;font-weight:700}
+  .agent{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent;margin-bottom:3px}
+  .agent:hover{background:var(--panel2)}
+  .agent.on{background:var(--panel2);border-color:var(--accent)}
+  .agent .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:linear-gradient(135deg,#7b4fff,var(--accent));flex:none}
+  .agent .meta{min-width:0;flex:1}.agent .meta b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}.agent .meta small{color:var(--muted);font-size:11px}
+  .newag{all:unset;cursor:pointer;display:block;text-align:center;padding:8px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);font-size:13px;margin-top:6px;width:100%;box-sizing:border-box}
+  .newag:hover{color:var(--text);border-color:var(--accent)}
+  nav button{all:unset;display:flex;gap:10px;align-items:center;width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;color:var(--muted);cursor:pointer;margin-bottom:2px}
   nav button:hover{background:var(--panel2);color:var(--text)}
   nav button.on{background:linear-gradient(90deg,rgba(255,79,139,.18),rgba(255,79,139,.04));color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
-  .conn{margin:22px 8px 0;padding:12px;border-radius:12px;background:var(--panel2);font-size:12px;color:var(--muted)}
-  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--muted)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
   .dot.ok{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
-  main{padding:30px 34px 80px;max-width:1100px}
+  main{padding:28px 34px 80px;max-width:1120px}
   h1{font-size:24px;margin:0 0 4px}
-  .sub{color:var(--muted);margin:0 0 24px}
+  .sub{color:var(--muted);margin:0 0 22px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:18px}
   .card h3{margin:0 0 14px;font-size:15px}
   .grid{display:grid;gap:14px}.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
@@ -29,10 +36,12 @@
   input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font:inherit;outline:none}
   input:focus,select:focus,textarea:focus{border-color:var(--accent)}
   textarea{min-height:120px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+  textarea.prose{font-family:inherit;font-size:14px}
   .hint{font-size:12px;color:var(--muted);margin-top:5px}
   .btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;font-weight:600;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
   .btn:hover{filter:brightness(1.08)}.btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.btn.sm{padding:6px 10px;font-size:12px}
   .btn.danger{background:transparent;color:var(--bad);border:1px solid rgba(255,92,108,.4)}
+  .btn[disabled]{opacity:.5;pointer-events:none}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
   .stat b{display:block;font-size:26px;margin-top:4px}.stat span{color:var(--muted);font-size:12px}
@@ -42,8 +51,8 @@
   th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
   th{color:var(--muted);font-weight:600;font-size:12px}
   .pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:700;background:var(--panel2);color:var(--muted)}
-  .pill.quente,.pill.pago{background:rgba(61,220,151,.15);color:var(--ok)}.pill.comprou{background:rgba(61,220,151,.15);color:var(--ok)}
-  .pill.morno,.pill.pendente{background:rgba(255,201,77,.14);color:var(--warn)}.pill.bloqueado{background:rgba(255,92,108,.15);color:var(--bad)}
+  .pill.quente,.pill.pago,.pill.comprou,.pill.venda{background:rgba(61,220,151,.15);color:var(--ok)}
+  .pill.morno,.pill.pendente{background:rgba(255,201,77,.14);color:var(--warn)}.pill.bloqueado,.pill.sem_venda{background:rgba(255,92,108,.15);color:var(--bad)}
   .plan{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
   .chatwrap{display:grid;grid-template-columns:320px 1fr;gap:16px}
   .list{max-height:560px;overflow:auto}
@@ -55,35 +64,51 @@
   .b.user{background:var(--panel2);align-self:flex-start;border-bottom-left-radius:4px}
   .b.assistant{background:linear-gradient(135deg,rgba(255,79,139,.85),rgba(255,138,92,.85));align-self:flex-end;border-bottom-right-radius:4px}
   .b.sys{align-self:center;background:none;color:var(--muted);font-size:12px}
-  .toast{position:fixed;bottom:22px;right:22px;background:var(--panel2);border:1px solid var(--line);padding:12px 16px;border-radius:12px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
+  .insight{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--panel2)}
+  .insight ul{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+  .switch{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .switch input{display:none}
+  .switch .tr{width:40px;height:22px;border-radius:99px;background:var(--line);position:relative;transition:.2s}
+  .switch .tr::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+  .switch input:checked+.tr{background:var(--ok)}.switch input:checked+.tr::after{left:21px}
+  .toast{position:fixed;bottom:22px;right:22px;background:var(--panel2);border:1px solid var(--line);padding:12px 16px;border-radius:12px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:9}
   .toast.show{opacity:1;transform:none}.toast.err{border-color:var(--bad)}
   .sec{display:none}.sec.on{display:block}
   .empty{color:var(--muted);text-align:center;padding:30px}
+  .agenthead{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-bottom:4px}
   @media (max-width:860px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.g2,.g3,.g4,.chatwrap{grid-template-columns:1fr}.qrbox{flex-direction:column}}
 </style>
 </head>
 <body>
 <div class="app">
   <aside>
-    <div class="brand"><div class="logo">💬</div><span id="brandName">Painel do Bot</span></div>
+    <div class="brand"><div class="logo">💬</div><span>Painel dos Agentes</span></div>
+    <div class="navlabel">Agentes (1 por número)</div>
+    <div id="agentList"></div>
+    <button class="newag" onclick="newAgent()">+ Novo agente</button>
+
+    <div class="navlabel">Agente selecionado</div>
     <nav id="nav">
-      <button data-s="inicio" class="on">🏠 Início</button>
-      <button data-s="oferta">💋 Modelo &amp; Oferta</button>
+      <button data-s="inicio" class="on">🏠 Início e conexão</button>
+      <button data-s="persona">💋 Persona e oferta</button>
       <button data-s="planos">💎 Planos</button>
-      <button data-s="pagamento">💳 Pagamento</button>
-      <button data-s="ia">🧠 Inteligência</button>
+      <button data-s="aprendizado">🧠 Aprendizado</button>
       <button data-s="conversas">💬 Conversas</button>
-      <button data-s="vendas">💰 Vendas</button>
       <button data-s="simulador">🧪 Simulador</button>
-      <button data-s="config">⚙️ Configurações</button>
+      <button data-s="ajustes">⚙️ Ajustes do agente</button>
+      <div class="navlabel">Geral</div>
+      <button data-s="vendas">💰 Vendas</button>
+      <button data-s="pagamento">💳 Pagamento</button>
+      <button data-s="ia">🔑 Inteligência</button>
     </nav>
-    <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">Carregando…</span></div>
   </aside>
 
   <main>
+    <div class="agenthead" id="agentHead"></div>
+
     <!-- INÍCIO -->
     <section class="sec on" id="s-inicio">
-      <h1>Início</h1><p class="sub">Visão geral do bot e conexão com o WhatsApp.</p>
+      <h1 id="hName">Agente</h1><p class="sub">Conexão do número, números do agente e o que falta configurar.</p>
       <div class="grid g4" style="margin-bottom:18px">
         <div class="stat"><span>Conversas</span><b id="stChats">0</b></div>
         <div class="stat"><span>Leads quentes</span><b id="stHot">0</b></div>
@@ -91,119 +116,78 @@
         <div class="stat"><span>Faturamento</span><b id="stRev">R$ 0</b></div>
       </div>
       <div class="card">
-        <h3>Conexão com o WhatsApp</h3>
+        <h3>WhatsApp deste agente</h3>
         <div class="qrbox">
           <img id="qrImg" alt="QR Code" style="display:none">
           <div>
             <p id="qrMsg" style="margin:0 0 8px;font-size:15px">Carregando…</p>
-            <p class="hint" id="qrHint">No celular: WhatsApp → Aparelhos conectados → Conectar aparelho.</p>
+            <p class="hint" id="qrHint">No celular do número deste agente: WhatsApp → Aparelhos conectados → Conectar aparelho.</p>
+            <div class="row" style="margin-top:14px">
+              <label class="switch"><input type="checkbox" id="activeSw" onchange="toggleAgent('ACTIVE', this.checked)"><span class="tr"></span><span>Respondendo leads</span></label>
+            </div>
+            <div class="row" style="margin-top:14px">
+              <button class="btn ghost sm" onclick="agentAction('reconnect')">🔄 Reconectar</button>
+              <button class="btn ghost sm" onclick="if(confirm('Desconectar este número? Será preciso escanear um novo QR Code.')) agentAction('logout')">🔌 Trocar número</button>
+              <button class="btn danger sm" onclick="removeAgent()">Remover agente</button>
+            </div>
           </div>
         </div>
       </div>
-      <div class="card" id="checklist"><h3>Checklist</h3><div id="checkItems"></div></div>
+      <div class="card"><h3>Checklist</h3><div id="checkItems"></div></div>
     </section>
 
-    <!-- OFERTA -->
-    <section class="sec" id="s-oferta">
-      <h1>Modelo &amp; Oferta</h1><p class="sub">Tudo que o bot sabe sobre a modelo e o conteúdo. Ele só afirma o que estiver aqui.</p>
+    <!-- PERSONA -->
+    <section class="sec" id="s-persona">
+      <h1>Persona e oferta</h1><p class="sub">Quem este agente é e o que ele vende. Ele só afirma o que estiver aqui.</p>
       <div class="card">
         <div class="grid g2">
-          <div><label>Nome que aparece no bot (nome da modelo)</label><input data-k="BOT_NAME" placeholder="Ex.: Bia Santos"></div>
-          <div><label>Seu número para alertas de venda (com DDI)</label><input data-k="OWNER_NUMBER" placeholder="5511999999999"></div>
+          <div><label>Nome que aparece (nome da modelo)</label><input data-a="BOT_NAME" placeholder="Ex.: Fabiana"></div>
+          <div><label>Número que recebe os alertas deste agente</label><input data-a="OWNER_NUMBER" placeholder="5511999999999 (vazio = usa o geral)"></div>
         </div>
+        <div style="margin-top:14px"><label>Personalidade e jeito de falar</label>
+          <textarea class="prose" data-a="PERSONA" style="min-height:150px" placeholder="Ex.: Fabiana tem 26 anos, é de Minas, carinhosa e brincalhona. Fala com 'uai' de vez em quando, adora elogiar, é mais romântica do que ousada no começo e vai ficando mais provocante quando sente confiança. Gosta de perguntar sobre o dia do lead."></textarea>
+          <p class="hint">Quanto mais detalhes reais (história, jeito, expressões, limites), mais humano e único o agente fica.</p></div>
       </div>
       <div class="card">
-        <h3>Base de conhecimento</h3>
-        <textarea id="oferta" style="min-height:420px"></textarea>
-        <p class="hint">Descreva o conteúdo sem termos explícitos. Preços e links ficam na aba Planos.</p>
+        <h3>Base de conhecimento da oferta</h3>
+        <textarea id="oferta" style="min-height:360px"></textarea>
+        <p class="hint">Descreva o conteúdo sem termos explícitos. Preços e links ficam em Planos.</p>
       </div>
-      <button class="btn" onclick="saveOferta()">Salvar modelo e oferta</button>
+      <button class="btn" onclick="savePersona()">Salvar persona e oferta</button>
     </section>
 
     <!-- PLANOS -->
     <section class="sec" id="s-planos">
-      <h1>Planos</h1><p class="sub">Os planos que o bot oferece. A mensagem de entrega é enviada automaticamente quando o pagamento é confirmado.</p>
+      <h1>Planos</h1><p class="sub">Os planos deste agente. A mensagem de entrega é enviada automaticamente quando o pagamento é confirmado.</p>
       <div id="planList"></div>
       <div class="row"><button class="btn ghost" onclick="addPlan()">+ Adicionar plano</button><button class="btn" onclick="savePlans()">Salvar planos</button></div>
     </section>
 
-    <!-- PAGAMENTO -->
-    <section class="sec" id="s-pagamento">
-      <h1>Pagamento</h1><p class="sub">Como o bot gera o link de pagamento e recebe a confirmação.</p>
-      <div class="card">
-        <label>Modo</label>
-        <select data-k="PAYMENT_MODE">
-          <option value="omegapay">OmegaPay (Pix gerado na hora)</option>
-          <option value="link">Link fixo por plano (preenchido na aba Planos)</option>
-          <option value="api">API do gateway (gera cobrança para cada cliente)</option>
-        </select>
-        <div style="margin-top:14px"><label>Mensagem com o link</label><textarea data-k="CHECKOUT_MESSAGE" style="min-height:90px"></textarea>
-        <p class="hint">Variáveis: {plano} {preco} {link}</p></div>
-      </div>
-      <div class="card" id="omegaCard">
-        <h3>OmegaPay</h3>
-        <p class="hint" style="margin-top:-6px">Chaves em: painel da OmegaPay → Integrações → API → Gerar credenciais.</p>
-        <div class="grid g2">
-          <div><label>Chave pública (x-public-key)</label><input data-k="OMEGAPAY_PUBLIC_KEY" type="password" placeholder="••••••"></div>
-          <div><label>Chave secreta (x-secret-key)</label><input data-k="OMEGAPAY_SECRET_KEY" type="password" placeholder="••••••"></div>
-          <div><label>E-mail usado nas cobranças</label><input data-k="OMEGAPAY_EMAIL" placeholder="vendas@seudominio.com"><p class="hint">A OmegaPay exige e-mail do cliente; o WhatsApp não fornece. Use um e-mail seu.</p></div>
-          <div><label>CPF/CNPJ padrão (opcional)</label><input data-k="OMEGAPAY_DOCUMENT" placeholder="só se a sua conta exigir"></div>
-        </div>
-        <div style="margin-top:14px"><label>Mensagem enviada junto com o Pix</label><textarea data-k="PIX_MESSAGE" style="min-height:80px"></textarea><p class="hint">Variáveis: {plano} {preco}. Depois dela o bot envia o QR Code e o código copia e cola.</p></div>
-      </div>
-      <div class="card" id="apiCard">
-        <h3>API do gateway</h3>
-        <div class="grid g2">
-          <div><label>URL para criar cobrança</label><input data-k="GATEWAY_CREATE_URL" placeholder="https://api.gateway.com/v1/transactions"></div>
-          <div><label>Token / chave secreta</label><input data-k="GATEWAY_TOKEN" type="password" placeholder="••••••"></div>
-          <div><label>Cabeçalho de autenticação</label><input data-k="GATEWAY_AUTH_HEADER" placeholder="authorization"></div>
-          <div><label>Prefixo do token</label><input data-k="GATEWAY_AUTH_PREFIX" placeholder="Bearer "></div>
-        </div>
-        <div style="margin-top:14px"><label>Corpo da requisição (JSON)</label><textarea data-k="GATEWAY_BODY" style="min-height:110px" placeholder='{"amount":"{{amount_cents}}","description":"{{description}}","external_id":"{{ref}}","postback_url":"{{webhook_url}}"}'></textarea>
-        <p class="hint">Variáveis: {{ref}} {{amount}} {{amount_cents}} {{description}} {{plan_id}} {{phone}} {{name}} {{webhook_url}}</p></div>
-        <div class="grid g3" style="margin-top:14px">
-          <div><label>Campo do link na resposta</label><input data-k="GATEWAY_LINK_FIELD" placeholder="checkout_url"></div>
-          <div><label>Campo do Pix copia e cola</label><input data-k="GATEWAY_PIX_FIELD" placeholder="pix.qrcode"></div>
-          <div><label>Campo do ID da cobrança</label><input data-k="GATEWAY_ID_FIELD" placeholder="id"></div>
-        </div>
+    <!-- APRENDIZADO -->
+    <section class="sec" id="s-aprendizado">
+      <h1>Aprendizado</h1><p class="sub">Cada conversa encerrada (venda confirmada, ou sem resposta há 6h) é analisada. O agente anota o que funcionou e o que esfriou o lead e reescreve o próprio manual, usado nas próximas conversas.</p>
+      <div class="grid g4" style="margin-bottom:18px">
+        <div class="stat"><span>Conversas analisadas</span><b id="lAn">0</b></div>
+        <div class="stat"><span>Com venda</span><b id="lWin">0</b></div>
+        <div class="stat"><span>Sem venda</span><b id="lLoss">0</b></div>
+        <div class="stat"><span>Manual atualizado</span><b id="lUpd" style="font-size:16px">—</b></div>
       </div>
       <div class="card">
-        <h3>Confirmação automática (webhook)</h3>
-        <div class="grid g2">
-          <div><label>URL pública do bot</label><input data-k="PUBLIC_URL" placeholder="vazio = túnel automático (recomendado)"></div>
-          <div><label>Segredo do webhook</label><input data-k="WEBHOOK_SECRET" type="password" placeholder="crie uma senha longa"></div>
-          <div class="genericWh"><label>Campo da referência</label><input data-k="WEBHOOK_REF_FIELD" placeholder="external_id"></div>
-          <div class="genericWh"><label>Campo do ID da cobrança</label><input data-k="WEBHOOK_ID_FIELD" placeholder="id"></div>
-          <div class="genericWh"><label>Campo do status</label><input data-k="WEBHOOK_STATUS_FIELD" placeholder="status"></div>
-          <div class="genericWh"><label>Valores que significam "pago"</label><input data-k="WEBHOOK_PAID_VALUES" placeholder="paid,approved,completed"></div>
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <label class="switch"><input type="checkbox" id="learnSw" onchange="toggleAgent('LEARNING', this.checked)"><span class="tr"></span><span>Aprendizado automático ligado</span></label>
+          <button class="btn ghost sm" id="learnBtn" onclick="learnNow()">🧠 Aprender agora</button>
         </div>
-        <p class="hint">URL para cadastrar no gateway: <code id="whUrl">—</code></p>
+        <label>Manual de atendimento deste agente</label>
+        <textarea class="prose" id="playbook" style="min-height:280px" placeholder="Ainda vazio: ele se preenche sozinho conforme as conversas terminam. Você também pode escrever aqui suas próprias dicas."></textarea>
+        <p class="hint">Você pode editar à vontade: o agente continua aprendendo a partir do que estiver aqui. As regras de segurança (18+, sem conteúdo explícito, não mentir) sempre valem acima do manual.</p>
+        <div class="row" style="margin-top:10px"><button class="btn" onclick="savePlaybook()">Salvar manual</button></div>
       </div>
-      <button class="btn" onclick="saveSettings('Pagamento salvo')">Salvar pagamento</button>
-    </section>
-
-    <!-- IA -->
-    <section class="sec" id="s-ia">
-      <h1>Inteligência</h1><p class="sub">Qual IA escreve as respostas. Groq e Gemini são gratuitos. Se a principal falhar, o bot usa a próxima que tiver chave.</p>
-      <div class="card">
-        <div class="grid g2">
-          <div><label>IA principal</label><select data-k="AI_PROVIDER"><option value="groq">Groq (grátis)</option><option value="gemini">Google Gemini (grátis)</option><option value="anthropic">Claude (pago)</option></select></div>
-          <div></div>
-          <div><label>Chave Groq — <a href="https://console.groq.com/keys" target="_blank">criar grátis</a></label><input data-k="GROQ_API_KEY" type="password" placeholder="gsk_..."></div>
-          <div><label>Modelo Groq</label><input data-k="GROQ_MODEL" placeholder="openai/gpt-oss-120b"></div>
-          <div><label>Chave Gemini — <a href="https://aistudio.google.com/apikey" target="_blank">criar grátis</a></label><input data-k="GEMINI_API_KEY" type="password" placeholder="AIza..."></div>
-          <div><label>Modelo Gemini</label><input data-k="GEMINI_MODEL" placeholder="gemini-flash-latest"></div>
-          <div><label>Chave Anthropic (opcional)</label><input data-k="ANTHROPIC_API_KEY" type="password" placeholder="sk-ant-..."></div>
-          <div><label>Modelo Claude</label><input data-k="AI_MODEL" placeholder="claude-haiku-5-5"></div>
-        </div>
-        <p class="hint">Chaves ficam salvas só no seu computador. Campo vazio = mantém a chave atual.</p>
-      </div>
-      <button class="btn" onclick="saveSettings('IA salva')">Salvar</button>
+      <div class="card"><h3>Últimas análises</h3><div id="insights"></div></div>
     </section>
 
     <!-- CONVERSAS -->
     <section class="sec" id="s-conversas">
-      <h1>Conversas</h1><p class="sub">Acompanhe os atendimentos e pause o bot quando quiser assumir.</p>
+      <h1>Conversas</h1><p class="sub">Atendimentos deste agente. Pause o bot quando quiser assumir.</p>
       <div class="chatwrap">
         <div class="card list" id="chatList"></div>
         <div class="card">
@@ -213,133 +197,272 @@
       </div>
     </section>
 
-    <!-- VENDAS -->
-    <section class="sec" id="s-vendas">
-      <h1>Vendas</h1><p class="sub">Cobranças geradas pelo bot. Use "Marcar como pago" se o webhook não estiver configurado.</p>
-      <div class="card"><table><thead><tr><th>Data</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Status</th><th></th></tr></thead><tbody id="orderRows"></tbody></table></div>
-    </section>
-
     <!-- SIMULADOR -->
     <section class="sec" id="s-simulador">
-      <h1>Simulador</h1><p class="sub">Converse com o bot como se fosse um cliente, sem usar o WhatsApp. Ótimo para testar a oferta e os planos.</p>
+      <h1>Simulador</h1><p class="sub">Converse com este agente como se fosse um lead, sem usar o WhatsApp. Usa a persona, a oferta, os planos e o manual atuais.</p>
       <div class="card">
         <div class="msgs" id="simMsgs" style="min-height:320px"></div>
         <div class="row" style="margin-top:12px;flex-wrap:nowrap">
-          <input id="simIn" placeholder="Escreva como cliente…" onkeydown="if(event.key==='Enter')sim()">
+          <input id="simIn" placeholder="Escreva como lead…" onkeydown="if(event.key==='Enter')sim()">
           <button class="btn" onclick="sim()">Enviar</button><button class="btn ghost" onclick="simReset()">Limpar</button>
         </div>
-        <p class="hint">No simulador, a verificação de idade é considerada confirmada e nenhum link real é gerado.</p>
+        <p class="hint">No simulador a idade é considerada confirmada, nenhum pagamento real é gerado e a conversa não entra no aprendizado.</p>
       </div>
     </section>
 
-    <!-- CONFIG -->
-    <section class="sec" id="s-config">
-      <h1>Configurações</h1><p class="sub">Comportamento do atendimento.</p>
+    <!-- AJUSTES DO AGENTE -->
+    <section class="sec" id="s-ajustes">
+      <h1>Ajustes do agente</h1><p class="sub">Campos vazios usam o padrão geral.</p>
       <div class="card">
         <h3>Verificação de idade</h3>
         <div class="grid g2">
-          <div><label>Exigir confirmação de 18+</label><select data-k="AGE_GATE"><option value="true">Sim (recomendado)</option><option value="false">Não</option></select></div>
+          <div><label>Exigir confirmação de 18+</label><select data-a="AGE_GATE"><option value="">Padrão (sim)</option><option value="true">Sim</option><option value="false">Não</option></select></div>
           <div></div>
-          <div><label>Pergunta de idade</label><textarea data-k="AGE_GATE_MESSAGE" style="min-height:80px"></textarea></div>
-          <div><label>Mensagem para quem não confirma</label><textarea data-k="AGE_GATE_DENY_MESSAGE" style="min-height:80px"></textarea></div>
+          <div><label>Pergunta de idade</label><textarea class="prose" data-a="AGE_GATE_MESSAGE" style="min-height:80px"></textarea></div>
+          <div><label>Mensagem para quem não confirma</label><textarea class="prose" data-a="AGE_GATE_DENY_MESSAGE" style="min-height:80px"></textarea></div>
         </div>
       </div>
       <div class="card">
         <h3>Atendimento</h3>
         <div class="grid g3">
-          <div><label>Horário (ex.: 08-23; vazio = 24h)</label><input data-k="WORK_HOURS" placeholder="24h"></div>
-          <div><label>Juntar mensagens (segundos)</label><input data-k="DEBOUNCE_SECONDS" placeholder="6"></div>
-          <div><label>Pausa após você responder (horas)</label><input data-k="HUMAN_PAUSE_HOURS" placeholder="12"></div>
-          <div><label>Mensagens que a IA lembra</label><input data-k="HISTORY_LIMIT" placeholder="20"></div>
-          <div><label>Ignorar contatos salvos</label><select data-k="ONLY_UNKNOWN_CONTACTS"><option value="false">Não</option><option value="true">Sim</option></select></div>
+          <div><label>Horário (ex.: 08-23; vazio = 24h)</label><input data-a="WORK_HOURS" placeholder="24h"></div>
+          <div><label>Esperar o lead terminar de digitar (s)</label><input data-a="DEBOUNCE_SECONDS" placeholder="8"></div>
+          <div><label>Pausa após você responder (horas)</label><input data-a="HUMAN_PAUSE_HOURS" placeholder="12"></div>
+          <div><label>Mensagens que o agente lembra</label><input data-a="HISTORY_LIMIT" placeholder="30"></div>
+          <div><label>Ignorar contatos salvos</label><select data-a="ONLY_UNKNOWN_CONTACTS"><option value="">Padrão (não)</option><option value="false">Não</option><option value="true">Sim</option></select></div>
         </div>
       </div>
-      <button class="btn" onclick="saveSettings('Configurações salvas')">Salvar</button>
+      <div class="card">
+        <h3>Mensagens de pagamento</h3>
+        <div class="grid g2">
+          <div><label>Junto com o Pix (OmegaPay)</label><textarea class="prose" data-a="PIX_MESSAGE" style="min-height:90px" placeholder="Vazio = padrão"></textarea><p class="hint">Variáveis: {plano} {preco}</p></div>
+          <div><label>Junto com o link (link fixo/API)</label><textarea class="prose" data-a="CHECKOUT_MESSAGE" style="min-height:90px" placeholder="Vazio = padrão"></textarea><p class="hint">Variáveis: {plano} {preco} {link}</p></div>
+        </div>
+      </div>
+      <button class="btn" onclick="saveAgentSettings('Ajustes salvos')">Salvar ajustes</button>
+    </section>
+
+    <!-- VENDAS -->
+    <section class="sec" id="s-vendas">
+      <h1>Vendas</h1><p class="sub">Cobranças de todos os agentes. "Marcar como pago" libera o acesso manualmente.</p>
+      <div class="card">
+        <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="onlyThis" onchange="renderOrders()"><span class="tr"></span><span>Só o agente selecionado</span></label>
+        <table><thead><tr><th>Data</th><th>Agente</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Status</th><th></th></tr></thead><tbody id="orderRows"></tbody></table>
+      </div>
+    </section>
+
+    <!-- PAGAMENTO -->
+    <section class="sec" id="s-pagamento">
+      <h1>Pagamento</h1><p class="sub">Vale para todos os agentes.</p>
+      <div class="card">
+        <label>Modo</label>
+        <select data-g="PAYMENT_MODE" id="payMode">
+          <option value="omegapay">OmegaPay (Pix gerado na hora)</option>
+          <option value="link">Link fixo por plano (preenchido em Planos)</option>
+          <option value="api">API de outro gateway</option>
+        </select>
+      </div>
+      <div class="card" id="omegaCard">
+        <h3>OmegaPay</h3>
+        <p class="hint" style="margin-top:-6px">Chaves em: painel da OmegaPay → Integrações → API → Gerar credenciais.</p>
+        <div class="grid g2">
+          <div><label>Chave pública (x-public-key)</label><input data-g="OMEGAPAY_PUBLIC_KEY" type="password" placeholder="••••••"></div>
+          <div><label>Chave secreta (x-secret-key)</label><input data-g="OMEGAPAY_SECRET_KEY" type="password" placeholder="••••••"></div>
+          <div><label>E-mail usado nas cobranças</label><input data-g="OMEGAPAY_EMAIL" placeholder="vendas@seudominio.com"><p class="hint">A OmegaPay exige e-mail do cliente; o WhatsApp não fornece. Use um e-mail seu.</p></div>
+          <div><label>CPF/CNPJ padrão (opcional)</label><input data-g="OMEGAPAY_DOCUMENT" placeholder="só se a sua conta exigir"></div>
+        </div>
+      </div>
+      <div class="card" id="apiCard">
+        <h3>API de outro gateway</h3>
+        <div class="grid g2">
+          <div><label>URL para criar cobrança</label><input data-g="GATEWAY_CREATE_URL" placeholder="https://api.gateway.com/v1/transactions"></div>
+          <div><label>Token / chave secreta</label><input data-g="GATEWAY_TOKEN" type="password" placeholder="••••••"></div>
+          <div><label>Cabeçalho de autenticação</label><input data-g="GATEWAY_AUTH_HEADER" placeholder="authorization"></div>
+          <div><label>Prefixo do token</label><input data-g="GATEWAY_AUTH_PREFIX" placeholder="Bearer "></div>
+        </div>
+        <div style="margin-top:14px"><label>Corpo da requisição (JSON)</label><textarea data-g="GATEWAY_BODY" style="min-height:100px" placeholder='{"amount":"{{amount_cents}}","description":"{{description}}","external_id":"{{ref}}","postback_url":"{{webhook_url}}"}'></textarea></div>
+        <div class="grid g3" style="margin-top:14px">
+          <div><label>Campo do link na resposta</label><input data-g="GATEWAY_LINK_FIELD" placeholder="checkout_url"></div>
+          <div><label>Campo do Pix copia e cola</label><input data-g="GATEWAY_PIX_FIELD" placeholder="pix.qrcode"></div>
+          <div><label>Campo do ID da cobrança</label><input data-g="GATEWAY_ID_FIELD" placeholder="id"></div>
+          <div><label>Webhook: campo da referência</label><input data-g="WEBHOOK_REF_FIELD" placeholder="external_id"></div>
+          <div><label>Webhook: campo do status</label><input data-g="WEBHOOK_STATUS_FIELD" placeholder="status"></div>
+          <div><label>Webhook: valores de "pago"</label><input data-g="WEBHOOK_PAID_VALUES" placeholder="paid,approved"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Confirmação automática</h3>
+        <p id="tunnelInfo" style="margin:0 0 10px">—</p>
+        <div class="grid g2">
+          <div><label>URL pública fixa (opcional)</label><input data-g="PUBLIC_URL" placeholder="vazio = túnel automático (recomendado)"></div>
+          <div><label>Número geral para alertas</label><input data-g="OWNER_NUMBER" placeholder="5511999999999"></div>
+        </div>
+      </div>
+      <button class="btn" onclick="saveGlobal('Pagamento salvo')">Salvar pagamento</button>
+    </section>
+
+    <!-- IA -->
+    <section class="sec" id="s-ia">
+      <h1>Inteligência</h1><p class="sub">Vale para todos os agentes. Groq e Gemini são gratuitos; se a principal falhar, usa a próxima.</p>
+      <div class="card">
+        <div class="grid g2">
+          <div><label>IA principal</label><select data-g="AI_PROVIDER"><option value="groq">Groq (grátis)</option><option value="gemini">Google Gemini (grátis)</option><option value="anthropic">Claude (pago)</option></select></div>
+          <div></div>
+          <div><label>Chave Groq — <a href="https://console.groq.com/keys" target="_blank">criar grátis</a></label><input data-g="GROQ_API_KEY" type="password" placeholder="gsk_..."></div>
+          <div><label>Modelo Groq</label><input data-g="GROQ_MODEL" placeholder="openai/gpt-oss-120b"></div>
+          <div><label>Chave Gemini — <a href="https://aistudio.google.com/apikey" target="_blank">criar grátis</a></label><input data-g="GEMINI_API_KEY" type="password" placeholder="AIza..."></div>
+          <div><label>Modelo Gemini</label><input data-g="GEMINI_MODEL" placeholder="gemini-flash-latest"></div>
+          <div><label>Chave Anthropic (opcional)</label><input data-g="ANTHROPIC_API_KEY" type="password" placeholder="sk-ant-..."></div>
+          <div><label>Modelo Claude</label><input data-g="AI_MODEL" placeholder="claude-haiku-5-5"></div>
+        </div>
+        <p class="hint">Chaves ficam só neste computador. Campo vazio = mantém a atual. Com vários agentes e aprendizado, cadastre Groq e Gemini para não esbarrar no limite grátis.</p>
+      </div>
+      <button class="btn" onclick="saveGlobal('IA salva')">Salvar</button>
     </section>
   </main>
 </div>
 <div class="toast" id="toast"></div>
 
 <script>
-let S = null, plans = [], currentChat = null, simHistory = [];
+let OV = null, AG = null, cur = null, plans = [], currentChat = null, simHistory = [];
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dt = (t) => t ? new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const q = () => '?agent=' + encodeURIComponent(cur);
 
-function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(t._h); t._h = setTimeout(() => t.className = 'toast', 2600); }
+function toast(msg, err) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(t._h); t._h = setTimeout(() => t.className = 'toast', 2800); }
 async function api(path, body) {
-  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const r = await fetch(path, body !== undefined ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Erro ' + r.status);
   return d;
 }
 
+const STATE = { conectado: ['ok', 'Conectado'], qr: ['warn', 'Aguardando QR'], conectando: ['warn', 'Conectando…'], desconectado: ['bad', 'Reconectando…'], parado: ['bad', 'Parado'] };
+
 $$('#nav button').forEach((b) => b.onclick = () => {
   $$('#nav button').forEach((x) => x.classList.toggle('on', x === b));
   $$('.sec').forEach((s) => s.classList.toggle('on', s.id === 's-' + b.dataset.s));
-  if (b.dataset.s === 'conversas' || b.dataset.s === 'vendas') load(false);
+  if (['conversas', 'vendas', 'aprendizado', 'inicio'].includes(b.dataset.s)) refresh(false);
 });
 
-async function load(fillForms = true) {
-  try { S = await api('/api/state'); } catch (e) { return toast(e.message, 1); }
-  renderStatus(S.whatsapp);
-  const chats = S.chats, orders = S.orders;
+// ---------- carregar ----------
+async function loadOverview(fill = true) {
+  OV = await api('/api/overview');
+  if (!cur || !OV.agents.some((a) => a.id === cur)) cur = (OV.agents.find((a) => a.id === store.get('agent')) || OV.agents[0] || {}).id || null;
+  renderAgents();
+  if (fill) fillGlobal();
+  renderTunnel();
+}
+async function loadAgent(fill = true) {
+  if (!cur) return;
+  AG = await api('/api/agent' + q());
+  $('#hName').textContent = AG.name;
+  $('#agentHead').innerHTML = `<span class="dot ${(STATE[AG.state] || ['bad'])[0]}"></span> Agente: <b style="color:var(--text)">${esc(AG.name)}</b> ${AG.me ? '· ' + esc(AG.me) : ''}`;
+  renderStatus(AG);
+  renderStats(); renderChats(); renderLearning(fill); renderChecklist();
+  if (fill) {
+    $$('[data-a]').forEach((el) => el.value = AG.settings[el.dataset.a] ?? '');
+    $('#oferta').value = AG.oferta;
+    plans = AG.planos.map((p) => ({ ...p })); renderPlans();
+    $('#activeSw').checked = AG.active; $('#learnSw').checked = AG.learning;
+  }
+}
+async function refresh(fill = true) {
+  try { await loadOverview(fill); await loadAgent(fill); renderOrders(); } catch (e) { toast(e.message, 1); }
+}
+function selectAgent(id) {
+  cur = id; store.set('agent', id); currentChat = null; simHistory = []; simRender();
+  $('#chatMsgs').innerHTML = ''; $('#chatTitle').textContent = 'Selecione uma conversa'; $('#chatActions').innerHTML = '';
+  refresh(true);
+}
+
+// ---------- agentes ----------
+function renderAgents() {
+  $('#agentList').innerHTML = OV.agents.map((a) => {
+    const [cls, txt] = STATE[a.state] || ['bad', a.state];
+    return `<div class="agent ${a.id === cur ? 'on' : ''}" onclick="selectAgent('${esc(a.id)}')">
+      <div class="av">${esc((a.name || '?').slice(0, 1).toUpperCase())}</div>
+      <div class="meta"><b>${esc(a.name)}</b><small><span class="dot ${cls}" style="width:6px;height:6px"></span> ${a.active ? txt : 'Pausado'}${a.me ? ' · ' + esc(a.me) : ''}</small></div>
+    </div>`;
+  }).join('');
+}
+async function newAgent() {
+  const name = prompt('Nome do novo agente (nome da modelo):');
+  if (!name || !name.trim()) return;
+  try { const r = await api('/api/agents', { name: name.trim() }); toast('Agente criado ✅ Escaneie o QR Code com o número dele'); selectAgent(r.id); $('#nav button[data-s=inicio]').click(); } catch (e) { toast(e.message, 1); }
+}
+async function removeAgent() {
+  if (!confirm(`Remover o agente "${AG.name}"? O número será desconectado. Os arquivos ficam guardados em data/agentes_removidos.`)) return;
+  try { await api('/api/agents/remove', { id: cur }); toast('Agente removido'); cur = null; refresh(true); } catch (e) { toast(e.message, 1); }
+}
+async function agentAction(a) {
+  try { await api('/api/agent/' + a + q(), {}); toast(a === 'logout' ? 'Número desconectado. Escaneie o novo QR.' : 'Reconectando…'); setTimeout(() => refresh(false), 1500); } catch (e) { toast(e.message, 1); }
+}
+async function toggleAgent(key, on) {
+  try { await api('/api/agent/settings' + q(), { [key]: on ? 'true' : 'false' }); toast(key === 'ACTIVE' ? (on ? 'Agente respondendo ✅' : 'Agente pausado ⏸️') : (on ? 'Aprendizado ligado 🧠' : 'Aprendizado desligado')); refresh(false); } catch (e) { toast(e.message, 1); }
+}
+
+function renderStatus(a) {
+  const [, txt] = STATE[a.state] || ['bad', a.state];
+  const img = $('#qrImg');
+  if (a.state === 'qr' && a.qr) { img.src = a.qr; img.style.display = 'block'; $('#qrMsg').textContent = 'Escaneie com o celular do número deste agente'; }
+  else { img.style.display = 'none'; $('#qrMsg').textContent = a.state === 'conectado' ? `✅ Conectado ${a.me ? '(' + a.me + ')' : ''} — ${a.active ? 'atendendo' : 'pausado'}` : txt; }
+}
+function renderStats() {
+  const chats = AG.chats, mine = OV.orders.filter((o) => o.agentId === cur && o.status === 'pago');
   $('#stChats').textContent = chats.length;
   $('#stHot').textContent = chats.filter((c) => c.status === 'quente').length;
-  const paid = orders.filter((o) => o.status === 'pago');
-  $('#stPaid').textContent = paid.length;
-  $('#stRev').textContent = brl(paid.reduce((a, o) => a + Number(o.valor || 0), 0));
-  if (fillForms) {
-    const v = S.settings.values, set = S.settings.secretsSet;
-    $$('[data-k]').forEach((el) => {
-      const k = el.dataset.k;
-      el.value = v[k] ?? '';
-      if (k in set) el.placeholder = set[k] ? '•••••••• (salva — deixe vazio para manter)' : el.placeholder;
-    });
-    if (!$('[data-k=PAYMENT_MODE]').value) $('[data-k=PAYMENT_MODE]').value = 'omegapay';
-    if (!$('[data-k=AI_PROVIDER]').value) $('[data-k=AI_PROVIDER]').value = 'groq';
-    if (!$('[data-k=AGE_GATE]').value) $('[data-k=AGE_GATE]').value = 'true';
-    if (!$('[data-k=ONLY_UNKNOWN_CONTACTS]').value) $('[data-k=ONLY_UNKNOWN_CONTACTS]').value = 'false';
-    $('#oferta').value = S.oferta;
-    plans = S.planos.map((p) => ({ ...p }));
-    renderPlans();
-    toggleApi();
-  }
-  $('#brandName').textContent = S.settings.values.BOT_NAME || 'Painel do Bot';
-  const pu = S.settings.values.PUBLIC_URL;
-  const tu = S.whatsapp.tunnelUrl;
-  $('#whUrl').textContent = pu ? pu.replace(/\/$/, '') + '/webhook/pagamento?secret=SEU_SEGREDO' : tu ? 'automático via túnel: ' + tu + ' (enviado em cada cobrança)' : 'túnel automático iniciando… (ou preencha uma URL pública fixa)';
-  renderChecklist();
-  renderChats(); renderOrders();
+  $('#stPaid').textContent = mine.length;
+  $('#stRev').textContent = brl(mine.reduce((s, o) => s + Number(o.valor || 0), 0));
 }
-
-function renderStatus(w) {
-  const map = { conectado: ['ok', 'WhatsApp conectado' + (w.me ? ' · ' + w.me : '')], qr: ['warn', 'Aguardando leitura do QR'], conectando: ['warn', 'Conectando…'], iniciando: ['warn', 'Iniciando…'], desconectado: ['bad', 'Desconectado · reconectando'] };
-  const [cls, txt] = map[w.state] || ['bad', w.state];
-  $('#connDot').className = 'dot ' + cls; $('#connTxt').textContent = txt;
-  const img = $('#qrImg');
-  if (w.state === 'qr' && w.qr) { img.src = w.qr; img.style.display = 'block'; $('#qrMsg').textContent = 'Escaneie o QR Code com o celular do número do bot'; }
-  else { img.style.display = 'none'; $('#qrMsg').textContent = w.state === 'conectado' ? '✅ Conectado e atendendo' : txt; }
-}
-
 function renderChecklist() {
-  const v = S.settings.values, set = S.settings.secretsSet;
+  const g = OV.settings.values, set = OV.settings.secretsSet, pm = g.PAYMENT_MODE || 'omegapay';
   const items = [
-    [S.whatsapp.state === 'conectado', 'WhatsApp conectado'],
-    [set.GROQ_API_KEY || set.GEMINI_API_KEY || set.ANTHROPIC_API_KEY, 'Chave de IA configurada (aba Inteligência)'],
-    [!!v.BOT_NAME, 'Nome da modelo definido (aba Modelo & Oferta)'],
-    [!/\[NOME\]/.test(S.oferta), 'Base de conhecimento preenchida'],
-    [S.planos.length > 0 && !S.planos.some((p) => /COLE AQUI/.test(p.entrega)), 'Planos com mensagem de entrega preenchida'],
-    [v.PAYMENT_MODE === 'omegapay' ? (set.OMEGAPAY_PUBLIC_KEY && set.OMEGAPAY_SECRET_KEY && !!v.OMEGAPAY_EMAIL) : v.PAYMENT_MODE === 'api' ? !!v.GATEWAY_CREATE_URL : S.planos.every((p) => p.checkoutUrl), 'Pagamento configurado (aba Pagamento)'],
-    [v.PAYMENT_MODE === 'link' || !!v.PUBLIC_URL || !!S.whatsapp.tunnelUrl, 'Confirmação automática de pagamento ativa (túnel público)'],
-    [!!v.OWNER_NUMBER, 'Número para alertas de venda'],
+    [AG.state === 'conectado', 'WhatsApp deste agente conectado'],
+    [OV.aiConfigured, 'Chave de IA configurada (Inteligência)'],
+    [!!AG.settings.PERSONA, 'Personalidade descrita (Persona e oferta)'],
+    [AG.oferta && !/\[NOME\]/.test(AG.oferta), 'Base de conhecimento preenchida'],
+    [AG.planos.length > 0 && !AG.planos.some((p) => /COLE AQUI/.test(p.entrega)), 'Planos com link de acesso na entrega'],
+    [pm === 'omegapay' ? (set.OMEGAPAY_PUBLIC_KEY && set.OMEGAPAY_SECRET_KEY && !!g.OMEGAPAY_EMAIL) : pm === 'api' ? !!g.GATEWAY_CREATE_URL : AG.planos.every((p) => p.checkoutUrl), 'Pagamento configurado (Pagamento)'],
+    [pm === 'link' || !!g.PUBLIC_URL || !!OV.tunnelUrl, 'Confirmação automática de pagamento ativa'],
   ];
   $('#checkItems').innerHTML = items.map(([ok, t]) => `<div style="padding:5px 0">${ok ? '✅' : '⬜'} ${esc(t)}</div>`).join('');
 }
+function renderTunnel() {
+  const g = OV.settings.values;
+  $('#tunnelInfo').innerHTML = g.PUBLIC_URL ? `Usando URL fixa: <code>${esc(g.PUBLIC_URL)}</code>`
+    : OV.tunnelUrl ? `✅ Túnel automático ativo: <code>${esc(OV.tunnelUrl)}</code> (enviado em cada cobrança)` : '⏳ Túnel automático iniciando… (ativa com OmegaPay ou API)';
+}
 
-// ---- planos ----
+// ---------- persona / ajustes / global ----------
+const collect = (attr) => Object.fromEntries($$(`[data-${attr}]`).map((el) => [el.dataset[attr], el.value]));
+async function savePersona() {
+  try { await api('/api/agent/settings' + q(), collect('a')); await api('/api/agent/oferta' + q(), { texto: $('#oferta').value }); toast('Persona e oferta salvas ✅'); refresh(false); } catch (e) { toast(e.message, 1); }
+}
+async function saveAgentSettings(msg) {
+  try { await api('/api/agent/settings' + q(), collect('a')); toast(msg + ' ✅'); refresh(false); } catch (e) { toast(e.message, 1); }
+}
+function fillGlobal() {
+  const v = OV.settings.values, set = OV.settings.secretsSet;
+  $$('[data-g]').forEach((el) => {
+    const k = el.dataset.g; el.value = v[k] ?? '';
+    if (k in set && set[k]) el.placeholder = '•••••••• (salva — deixe vazio para manter)';
+  });
+  if (!$('#payMode').value) $('#payMode').value = 'omegapay';
+  if (!$('[data-g=AI_PROVIDER]').value) $('[data-g=AI_PROVIDER]').value = 'groq';
+  togglePay();
+}
+async function saveGlobal(msg) {
+  try { await api('/api/settings', collect('g')); toast(msg + ' ✅'); refresh(true); } catch (e) { toast(e.message, 1); }
+}
+function togglePay() { const m = $('#payMode').value; $('#omegaCard').style.display = m === 'omegapay' ? '' : 'none'; $('#apiCard').style.display = m === 'api' ? '' : 'none'; }
+$('#payMode').onchange = togglePay;
+
+// ---------- planos ----------
 function renderPlans() {
   $('#planList').innerHTML = plans.length ? plans.map((p, i) => `
     <div class="plan">
@@ -349,90 +472,112 @@ function renderPlans() {
         <div><label>Identificador</label><input value="${esc(p.id)}" oninput="plans[${i}].id=this.value"></div>
       </div>
       <div style="margin-top:12px"><label>Descrição (o que inclui, sem termos explícitos)</label><input value="${esc(p.descricao)}" oninput="plans[${i}].descricao=this.value"></div>
-      <div style="margin-top:12px"><label>Link de checkout fixo (modo "link fixo")</label><input value="${esc(p.checkoutUrl)}" placeholder="https://..." oninput="plans[${i}].checkoutUrl=this.value"></div>
-      <div style="margin-top:12px"><label>Mensagem de entrega após o pagamento</label><textarea style="min-height:70px" oninput="plans[${i}].entrega=this.value">${esc(p.entrega)}</textarea></div>
+      <div style="margin-top:12px"><label>Link de checkout fixo (só no modo "link fixo")</label><input value="${esc(p.checkoutUrl)}" placeholder="https://..." oninput="plans[${i}].checkoutUrl=this.value"></div>
+      <div style="margin-top:12px"><label>Mensagem de entrega após o pagamento (com o link de acesso)</label><textarea class="prose" style="min-height:70px" oninput="plans[${i}].entrega=this.value">${esc(p.entrega)}</textarea></div>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn danger sm" onclick="plans.splice(${i},1);renderPlans()">Remover</button></div>
     </div>`).join('') : '<div class="card empty">Nenhum plano. Adicione o primeiro.</div>';
 }
 function addPlan() { plans.push({ id: 'plano' + (plans.length + 1), nome: '', preco: '', descricao: '', checkoutUrl: '', entrega: 'Pagamento confirmado! 🎉 Seu acesso: ' }); renderPlans(); }
 async function savePlans() {
-  try { const r = await api('/api/planos', { planos: plans }); plans = r.planos; renderPlans(); toast('Planos salvos ✅'); load(false); } catch (e) { toast(e.message, 1); }
+  try { const r = await api('/api/agent/planos' + q(), { planos: plans }); plans = r.planos; renderPlans(); toast('Planos salvos ✅'); refresh(false); } catch (e) { toast(e.message, 1); }
 }
 
-// ---- salvar ----
-function collect(scope) {
-  const out = {};
-  $$('[data-k]', scope).forEach((el) => out[el.dataset.k] = el.value);
-  return out;
+// ---------- aprendizado ----------
+function renderLearning(fill) {
+  const L = AG.learningData;
+  $('#lAn').textContent = L.stats.analisadas; $('#lWin').textContent = L.stats.vendas; $('#lLoss').textContent = L.stats.semVenda;
+  $('#lUpd').textContent = L.updatedAt ? dt(L.updatedAt) : 'ainda não';
+  if (fill || document.activeElement !== $('#playbook')) $('#playbook').value = L.playbook || '';
+  const li = (arr) => (arr || []).map((x) => `<li>${esc(x)}</li>`).join('');
+  $('#insights').innerHTML = L.recentes.length ? L.recentes.map((i) => `
+    <div class="insight">
+      <div class="row" style="justify-content:space-between"><b>${esc(i.resumo)}</b><span><span class="pill ${esc(i.outcome)}">${i.outcome === 'venda' ? 'venda' : 'sem venda'}</span> <small style="color:var(--muted)">${dt(i.at)}</small></span></div>
+      ${i.perfil ? `<small style="color:var(--muted)">Perfil: ${esc(i.perfil)}</small>` : ''}
+      ${i.funcionou?.length ? `<ul><b style="color:var(--ok)">Funcionou</b>${li(i.funcionou)}</ul>` : ''}
+      ${i.evitar?.length ? `<ul><b style="color:var(--bad)">Evitar</b>${li(i.evitar)}</ul>` : ''}
+      ${i.objecoes?.length ? `<ul><b>Objeções</b>${li(i.objecoes)}</ul>` : ''}
+    </div>`).join('') : '<div class="empty">Nenhuma conversa analisada ainda. Elas aparecem aqui quando terminam (venda ou 6h sem resposta, com pelo menos 3 mensagens do lead).</div>';
 }
-async function saveSettings(msg) {
-  try { await api('/api/settings', collect(document)); toast((msg || 'Salvo') + ' ✅'); load(); } catch (e) { toast(e.message, 1); }
+async function savePlaybook() {
+  try { await api('/api/agent/learning' + q(), { playbook: $('#playbook').value }); toast('Manual salvo ✅'); refresh(false); } catch (e) { toast(e.message, 1); }
 }
-async function saveOferta() {
-  try { await api('/api/settings', collect(document)); await api('/api/oferta', { texto: $('#oferta').value }); toast('Modelo e oferta salvos ✅'); load(); } catch (e) { toast(e.message, 1); }
+async function learnNow() {
+  const b = $('#learnBtn'); b.disabled = true; b.textContent = '🧠 Analisando…';
+  try { const r = await api('/api/agent/learning/run' + q(), {}); toast(r.busy ? 'Já está aprendendo, aguarde' : `${r.analyzed} conversa(s) analisada(s) ✅`); await refresh(true); }
+  catch (e) { toast(e.message, 1); }
+  finally { b.disabled = false; b.textContent = '🧠 Aprender agora'; }
 }
-function toggleApi() { const m = $('[data-k=PAYMENT_MODE]').value; $('#apiCard').style.display = m === 'api' ? 'block' : 'none'; $('#omegaCard').style.display = m === 'omegapay' ? 'block' : 'none'; $$('.genericWh').forEach((e) => e.style.display = m === 'api' ? '' : 'none'); }
-$('[data-k=PAYMENT_MODE]').onchange = toggleApi;
 
-// ---- conversas ----
+// ---------- conversas ----------
 function renderChats() {
-  const el = $('#chatList');
-  el.innerHTML = S.chats.length ? S.chats.map((c) => `
+  $('#chatList').innerHTML = AG.chats.length ? AG.chats.map((c) => `
     <div class="citem ${c.jid === currentChat ? 'on' : ''}" onclick="openChat('${esc(c.jid)}')">
       <div class="row" style="justify-content:space-between"><b>${esc(c.name || c.phone || 'Sem nome')}</b><span class="pill ${esc(c.status)}">${esc(c.status)}</span></div>
-      <small>${c.paused ? '⏸️ ' : ''}${c.age === 'bloqueado' ? '⛔ ' : ''}${esc(c.last)}</small>
+      <small>${c.paused ? '⏸️ ' : ''}${c.age === 'bloqueado' ? '⛔ ' : ''}${c.learned ? '🧠 ' : ''}${esc(c.last)}</small>
       <small>${dt(c.lastAt)}</small>
     </div>`).join('') : '<div class="empty">Nenhuma conversa ainda.</div>';
 }
 async function openChat(jid) {
   currentChat = jid; renderChats();
-  const c = S.chats.find((x) => x.jid === jid) || {};
+  const c = AG.chats.find((x) => x.jid === jid) || {};
   $('#chatTitle').textContent = (c.name || 'Sem nome') + (c.phone ? ' · ' + c.phone : '');
-  $('#chatActions').innerHTML = c.paused
-    ? `<button class="btn sm" onclick="chatAction('resume')">▶️ Reativar bot</button>`
-    : `<button class="btn ghost sm" onclick="chatAction('pause')">⏸️ Pausar bot</button>`;
-  const { history } = await api('/api/chat?jid=' + encodeURIComponent(jid));
+  $('#chatActions').innerHTML = c.paused ? `<button class="btn sm" onclick="chatAction('resume')">▶️ Reativar bot</button>` : `<button class="btn ghost sm" onclick="chatAction('pause')">⏸️ Pausar bot</button>`;
+  const { history } = await api('/api/agent/chat' + q() + '&jid=' + encodeURIComponent(jid));
   $('#chatMsgs').innerHTML = history.map((m) => `<div class="b ${m.role}">${esc(m.content)}</div>`).join('') || '<div class="empty">Sem mensagens.</div>';
   $('#chatMsgs').scrollTop = 1e9;
 }
-async function chatAction(a) { await api('/api/chat/' + a, { jid: currentChat }); await load(false); openChat(currentChat); }
+async function chatAction(a) { await api('/api/agent/chat/' + a + q(), { jid: currentChat }); await loadAgent(false); openChat(currentChat); }
 
-// ---- vendas ----
+// ---------- vendas ----------
 function renderOrders() {
-  $('#orderRows').innerHTML = S.orders.length ? S.orders.map((o) => `
-    <tr><td>${dt(o.createdAt)}</td><td>${esc(o.name || '')}<br><small style="color:var(--muted)">${esc(o.phone || '')}</small></td>
+  if (!OV) return;
+  const rows = OV.orders.filter((o) => !$('#onlyThis').checked || o.agentId === cur);
+  $('#orderRows').innerHTML = rows.length ? rows.map((o) => `
+    <tr><td>${dt(o.createdAt)}</td><td>${esc(o.agentName || o.agentId || '')}</td><td>${esc(o.name || '')}<br><small style="color:var(--muted)">${esc(o.phone || '')}</small></td>
     <td>${esc(o.plano)}</td><td>${brl(o.valor)}</td><td><span class="pill ${esc(o.status)}">${esc(o.status)}</span>${o.status === 'pago' && o.entregue === false ? '<br><small style="color:var(--bad)">entrega falhou</small>' : ''}</td>
     <td>${o.status !== 'pago' ? `<button class="btn ghost sm" onclick="markPaid('${esc(o.ref)}')">Marcar como pago</button>` : ''}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">Nenhuma cobrança ainda.</td></tr>';
+    : '<tr><td colspan="7" class="empty">Nenhuma cobrança ainda.</td></tr>';
 }
 async function markPaid(ref) {
   if (!confirm('Confirmar pagamento e enviar o acesso ao cliente?')) return;
-  try { await api('/api/orders/mark-paid', { ref }); toast('Acesso enviado ✅'); load(false); } catch (e) { toast(e.message, 1); }
+  try { await api('/api/orders/mark-paid', { ref }); toast('Acesso enviado ✅'); refresh(false); } catch (e) { toast(e.message, 1); }
 }
 
-// ---- simulador ----
+// ---------- simulador ----------
 function simRender(extra) {
-  $('#simMsgs').innerHTML = simHistory.map((m) => `<div class="b ${m.role}">${esc(m.content)}</div>`).join('') + (extra || '');
+  $('#simMsgs').innerHTML = simHistory.filter((m) => !m.hidden).map((m) => `<div class="b ${m.role}">${esc(m.content)}</div>`).join('') + (extra || '');
   $('#simMsgs').scrollTop = 1e9;
 }
 async function sim() {
-  const t = $('#simIn').value.trim(); if (!t) return;
+  const t = $('#simIn').value.trim(); if (!t || !cur) return;
   $('#simIn').value = '';
-  if (!simHistory.length) simHistory.push({ role: 'user', content: '(confirmei que tenho 18 anos ou mais)' });
   const last = simHistory[simHistory.length - 1];
-  if (last.role === 'user') last.content += '\n' + t; else simHistory.push({ role: 'user', content: t });
+  if (last && last.role === 'user') last.content += '\n' + t; else simHistory.push({ role: 'user', content: t });
   simRender('<div class="b sys">digitando…</div>');
   try {
-    const r = await api('/api/simular', { history: simHistory });
-    simHistory.push({ role: 'assistant', content: r.parts.join('\n\n') });
-    const tags = [r.status && 'status: ' + r.status, r.checkout && '🧾 enviaria o link do plano "' + r.checkout + '"', r.human && '🙋 chamaria um humano', r.minor && '⛔ bloquearia (menor)', 'IA: ' + r.provider].filter(Boolean).join(' · ');
+    const hist = [{ role: 'user', content: '(confirmei que tenho 18 anos ou mais)' }, { role: 'assistant', content: 'Obrigada por confirmar 💛' }];
+    for (const { role, content } of simHistory) {
+      const prev = hist[hist.length - 1];
+      if (prev.role === role) prev.content += '\n\n' + content; else hist.push({ role, content });
+    }
+    const r = await api('/api/agent/simular' + q(), { history: hist });
+    for (const p of r.parts) simHistory.push({ role: 'assistant', content: p });
+    const tags = [r.status && 'status: ' + r.status, r.checkout && '🧾 geraria o pagamento do plano "' + r.checkout + '"', r.human && '🙋 chamaria você', r.minor && '⛔ bloquearia (menor)', 'IA: ' + r.provider].filter(Boolean).join(' · ');
     simRender(`<div class="b sys">${esc(tags)}</div>`);
-  } catch (e) { simHistory.pop(); simRender(); toast(e.message, 1); }
+  } catch (e) { simRender(); toast(e.message, 1); }
 }
 function simReset() { simHistory = []; simRender(); }
 
-load();
-setInterval(async () => { try { const w = await api('/api/whatsapp'); renderStatus(w); if (S) { S.whatsapp = w; renderChecklist(); } } catch {} }, 4000);
+refresh(true);
+setInterval(async () => {
+  try {
+    const s = await api('/api/status');
+    if (!OV) return;
+    OV.agents = s.agents; OV.tunnelUrl = s.tunnelUrl; renderAgents(); renderTunnel();
+    const a = s.agents.find((x) => x.id === cur);
+    if (a && AG) { Object.assign(AG, a); renderStatus(AG); renderChecklist(); }
+  } catch {}
+}, 4000);
 </script>
 </body>
 </html>

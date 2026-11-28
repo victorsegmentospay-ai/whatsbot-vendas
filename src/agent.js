@@ -1,0 +1,402 @@
+// Um Agente = um número de WhatsApp com sua própria persona, oferta, planos,
+// conversas e aprendizado. Vários agentes rodam no mesmo processo.
+import fs from 'node:fs';
+import path from 'node:path';
+import pino from 'pino';
+import QRCode from 'qrcode';
+import makeWASocket, {
+  Browsers,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  isJidBroadcast,
+  isJidGroup,
+  isJidNewsletter,
+  isJidStatusBroadcast,
+  jidNormalizedUser,
+  useMultiFileAuthState,
+} from '@whiskeysockets/baileys';
+import { makeConfig, setting, isWithinWorkHours, AGENT_FIELDS } from './config.js';
+import { generateReply } from './ai.js';
+import { getPlan, brl, plansForPrompt } from './plans.js';
+import { createCharge, newRef } from './payments.js';
+import { createStore, orders } from './store.js';
+import { loadLearning, learningCycle } from './learn.js';
+
+const logger = pino({ level: 'silent' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rand = (a, b) => a + Math.random() * (b - a);
+const FOREVER = 100 * 365 * 24 * 3600 * 1000;
+const LEARN_EVERY_MS = 10 * 60 * 1000;
+
+const YES = /^\s*(s|sim|ss|simm+|tenho|confirmo|claro|com certeza|yes|y|maior|\+?18|1[89]|[2-9]\d)\b/i;
+const NO = /^\s*(n|n[aã]o|nao|nop|menor|sou menor|tenho 1[0-7]|1[0-7]|no)(?![a-z0-9])/i;
+
+function extractText(msg) {
+  const m = msg.message;
+  if (!m) return null;
+  const inner = m.ephemeralMessage?.message || m.viewOnceMessage?.message || m.viewOnceMessageV2?.message || m;
+  if (inner.conversation) return inner.conversation;
+  if (inner.extendedTextMessage?.text) return inner.extendedTextMessage.text;
+  if (inner.imageMessage) return `[imagem] ${inner.imageMessage.caption || ''}`.trim();
+  if (inner.videoMessage) return `[vídeo] ${inner.videoMessage.caption || ''}`.trim();
+  if (inner.audioMessage) return '[áudio]';
+  if (inner.documentMessage) return `[documento] ${inner.documentMessage.fileName || ''}`.trim();
+  if (inner.stickerMessage) return '[figurinha]';
+  if (inner.locationMessage) return '[localização]';
+  if (inner.contactMessage) return '[contato]';
+  if (inner.buttonsResponseMessage) return inner.buttonsResponseMessage.selectedDisplayText;
+  if (inner.listResponseMessage) return inner.listResponseMessage.title;
+  return null;
+}
+
+function phoneOf(key) {
+  const pn = [key.remoteJidAlt, key.remoteJid].filter(Boolean).find((j) => j.endsWith('@s.whatsapp.net'));
+  return pn ? pn.split('@')[0] : '';
+}
+
+const ignoredJid = (jid) => !jid || isJidGroup(jid) || isJidBroadcast(jid) || isJidStatusBroadcast(jid) || isJidNewsletter(jid);
+
+export class Agent {
+  constructor(id, dir) {
+    this.id = id;
+    this.dir = dir;
+    this.authDir = path.join(dir, 'auth');
+    this.settingsFile = path.join(dir, 'settings.json');
+    this.settings = {};
+    this.loadSettings();
+    this.cfg = makeConfig((k, d = '') => {
+      const v = this.settings[k];
+      return v !== undefined && v !== '' ? v : setting(k, d);
+    });
+    this.store = createStore(dir);
+    this.status = { state: 'parado', qr: null, me: null, since: Date.now() };
+    this.botSentIds = new Set();
+    this.savedContacts = new Set();
+    this.buffers = new Map();
+    this.busy = new Set();
+    this.sock = null;
+    this.stopped = true;
+    this.startTs = Math.floor(Date.now() / 1000);
+    this.learnTimer = null;
+    this.learning = false;
+  }
+
+  // ---------- configuração ----------
+  loadSettings() {
+    try { this.settings = JSON.parse(fs.readFileSync(this.settingsFile, 'utf8')); } catch { this.settings = {}; }
+    return this.settings;
+  }
+
+  saveSettings(patch) {
+    for (const [k, v] of Object.entries(patch)) {
+      if (!AGENT_FIELDS.includes(k) || v === null || v === undefined) continue;
+      this.settings[k] = String(v);
+    }
+    fs.writeFileSync(this.settingsFile, JSON.stringify(this.settings, null, 2));
+  }
+
+  get name() { return this.cfg.botName; }
+
+  log(...a) { console.log(new Date().toLocaleTimeString('pt-BR'), `[${this.name}]`, ...a); }
+
+  readOferta() {
+    try { return fs.readFileSync(path.join(this.dir, 'oferta.md'), 'utf8'); } catch { return ''; }
+  }
+
+  context() {
+    return {
+      botName: this.cfg.botName,
+      persona: this.cfg.persona,
+      oferta: this.readOferta(),
+      planos: plansForPrompt(this.dir),
+      playbook: this.cfg.learning ? loadLearning(this.dir).playbook : '',
+    };
+  }
+
+  // ---------- envio ----------
+  async send(jid, text) {
+    if (!this.sock || this.status.state !== 'conectado') throw new Error('WhatsApp desconectado');
+    const sent = await this.sock.sendMessage(jid, { text });
+    if (sent?.key?.id) this.botSentIds.add(sent.key.id);
+    return sent;
+  }
+
+  async typeAndSend(jid, text, first = true) {
+    // ritmo humano: um tempinho para "ler", depois "digitando" proporcional ao texto
+    if (first) await sleep(rand(800, 2200));
+    const typingMs = Math.min(10000, Math.max(1800, text.length * rand(45, 65)));
+    try {
+      await this.sock.presenceSubscribe(jid);
+      await this.sock.sendPresenceUpdate('composing', jid);
+    } catch {}
+    await sleep(typingMs);
+    try { await this.sock.sendPresenceUpdate('paused', jid); } catch {}
+    await this.send(jid, text);
+  }
+
+  async alertOwner(text) {
+    const n = this.cfg.ownerNumber;
+    if (!n) return;
+    try { await this.send(`${n}@s.whatsapp.net`, `[${this.name}] ${text}`); } catch (e) { this.log('⚠️  Falha ao alertar o dono:', e.message); }
+  }
+
+  label(chat, jid) { return `${chat.name || 'Sem nome'} (${chat.phone || jid})`; }
+
+  // ---------- idade ----------
+  async ageGate(jid, chat, text) {
+    if (!this.cfg.ageGate || chat.age === 'ok') return true;
+    if (chat.age === 'bloqueado') return false;
+    if (chat.age === 'perguntado') {
+      if (NO.test(text)) {
+        this.store.updateChat(jid, { age: 'bloqueado', pausedUntil: Date.now() + FOREVER });
+        this.store.logLead(jid, 'bloqueado_idade', text.slice(0, 200));
+        this.log(`⛔ ${this.label(chat, jid)} não confirmou maioridade — bloqueado`);
+        await this.typeAndSend(jid, this.cfg.ageGateDenyMessage);
+        return false;
+      }
+      if (YES.test(text)) {
+        this.store.updateChat(jid, { age: 'ok' });
+        if (chat.firstMessage) this.enqueue(jid, chat.firstMessage);
+        this.enqueue(jid, '(confirmei que tenho 18 anos ou mais)');
+        return false;
+      }
+      await this.typeAndSend(jid, 'Só preciso que você confirme: tem 18 anos ou mais? Responde *SIM* ou *NÃO* 🙂');
+      return false;
+    }
+    this.store.updateChat(jid, { age: 'perguntado', firstMessage: text.slice(0, 500) });
+    await this.typeAndSend(jid, this.cfg.ageGateMessage);
+    return false;
+  }
+
+  // ---------- checkout e entrega ----------
+  async sendCheckout(jid, planId) {
+    const chat = this.store.getChat(jid);
+    const plan = getPlan(this.dir, planId);
+    if (!plan) {
+      await this.alertOwner(`⚠️ O bot tentou vender o plano "${planId}", que não existe. Confira os planos no painel.`);
+      return;
+    }
+    const ref = newRef();
+    try {
+      const charge = await createCharge(plan, { ref, phone: chat.phone, name: chat.name });
+      orders.create({ ref, agentId: this.id, agentName: this.name, jid, planId: plan.id, plano: plan.nome, valor: plan.preco, phone: chat.phone, name: chat.name,
+        link: charge.link || null, gatewayId: charge.gatewayId || null, webhookToken: charge.webhookToken || null });
+      const fill = (t) => t.replaceAll('{plano}', plan.nome).replaceAll('{preco}', brl(plan.preco)).replaceAll('{link}', charge.link || '');
+      if (charge.link) await this.typeAndSend(jid, fill(this.cfg.checkoutMessage), false);
+      if (charge.pix) {
+        if (!charge.link) await this.typeAndSend(jid, fill(this.cfg.pixMessage), false);
+        if (charge.qrImage) {
+          try {
+            const sent = await this.sock.sendMessage(jid, { image: { url: charge.qrImage }, caption: 'QR Code do Pix' });
+            if (sent?.key?.id) this.botSentIds.add(sent.key.id);
+          } catch (e) { this.log('⚠️  Não consegui enviar a imagem do QR:', e.message); }
+        }
+        await this.send(jid, charge.pix);
+      }
+      this.store.pushHistory(jid, 'assistant', `[pagamento do plano ${plan.nome} enviado]`, this.cfg.historyLimit);
+      this.log(`🧾 Cobrança ${ref}: ${plan.nome} ${brl(plan.preco)} → ${this.label(chat, jid)}`);
+    } catch (e) {
+      this.log('❌ Falha ao gerar cobrança:', e.message);
+      await this.typeAndSend(jid, 'Ai, deu um probleminha pra gerar seu pagamento agora 😕 Já já te mando, tá?', false);
+      await this.alertOwner(`⚠️ Falha ao gerar cobrança do plano ${plan.nome} para ${this.label(chat, jid)}: ${e.message}`);
+    }
+  }
+
+  async deliver(order) {
+    const plan = getPlan(this.dir, order.planId);
+    const chat = this.store.getChat(order.jid);
+    orders.update(order.ref, { status: 'pago', paidAt: Date.now() });
+    this.store.updateChat(order.jid, { status: 'comprou' });
+    this.store.logLead(order.jid, 'pago', `${order.plano} ${brl(order.valor)} (${order.ref})`);
+    this.log(`💰 PAGO: ${order.plano} ${brl(order.valor)} — ${this.label(chat, order.jid)}`);
+    const entrega = plan?.entrega || 'Pagamento confirmado! 🎉 Em instantes te envio seu acesso.';
+    try {
+      await this.typeAndSend(order.jid, entrega, false);
+      this.store.pushHistory(order.jid, 'assistant', entrega, this.cfg.historyLimit);
+      orders.update(order.ref, { entregue: true });
+    } catch (e) {
+      this.log('❌ Falha ao entregar acesso:', e.message);
+      orders.update(order.ref, { entregue: false, erroEntrega: e.message });
+    }
+    await this.alertOwner(`💰 VENDA! ${order.plano} — ${brl(order.valor)}\nCliente: ${this.label(chat, order.jid)}`);
+  }
+
+  // ---------- fluxo de resposta ----------
+  enqueue(jid, text) {
+    const buf = this.buffers.get(jid) || { texts: [], timer: null };
+    buf.texts.push(text);
+    clearTimeout(buf.timer);
+    buf.timer = setTimeout(() => this.flush(jid), this.cfg.debounceMs);
+    this.buffers.set(jid, buf);
+  }
+
+  async flush(jid) {
+    if (this.busy.has(jid)) {
+      const buf = this.buffers.get(jid);
+      if (buf) buf.timer = setTimeout(() => this.flush(jid), 2000);
+      return;
+    }
+    const buf = this.buffers.get(jid);
+    this.buffers.delete(jid);
+    if (!buf?.texts.length || this.store.isPaused(jid)) return;
+
+    this.busy.add(jid);
+    try {
+      const chat = this.store.getChat(jid);
+      const incoming = buf.texts.join('\n');
+      this.store.pushHistory(jid, 'user', incoming, this.cfg.historyLimit);
+
+      const r = await generateReply(this.context(), this.store.getChat(jid).history, chat.name);
+      if (this.store.isPaused(jid)) return;
+
+      for (let i = 0; i < r.parts.length; i++) await this.typeAndSend(jid, r.parts[i], i === 0);
+      if (r.parts.length) this.store.pushHistory(jid, 'assistant', r.parts.join('\n\n'), this.cfg.historyLimit);
+      this.log(`🤖 [${r.provider}] respondeu ${this.label(chat, jid)}`);
+
+      if (r.minor) {
+        this.store.updateChat(jid, { age: 'bloqueado', pausedUntil: Date.now() + FOREVER, status: 'bloqueado' });
+        this.store.logLead(jid, 'bloqueado_menor', incoming.slice(0, 200));
+        this.log(`⛔ ${this.label(chat, jid)} indicou ser menor — bloqueado`);
+        return;
+      }
+      if (r.checkout) await this.sendCheckout(jid, r.checkout);
+
+      if (r.status && r.status !== chat.status && chat.status !== 'comprou') {
+        this.store.updateChat(jid, { status: r.status });
+        this.store.logLead(jid, r.status, incoming.slice(0, 200));
+        if (r.status === 'quente') await this.alertOwner(`🔥 Lead QUENTE: ${this.label(chat, jid)}\nÚltima msg: "${incoming.slice(0, 300)}"`);
+      }
+      if (r.human) {
+        this.store.pause(jid, this.cfg.humanPauseMs);
+        this.store.logLead(jid, 'pediu_humano', incoming.slice(0, 200));
+        this.log(`🙋 ${this.label(chat, jid)} precisa de humano — bot pausado nesse chat`);
+        await this.alertOwner(`🙋 ${this.label(chat, jid)} precisa de atendimento humano. O bot pausou nesse chat.\nPara reativar, mande *!bot* na conversa ou use o painel.`);
+      }
+    } catch (e) {
+      this.log('❌ Erro ao responder', jid, e.message);
+      await this.alertOwner(`⚠️ Falha ao responder ${jid}: ${e.message}`);
+    } finally {
+      this.busy.delete(jid);
+    }
+  }
+
+  async handleOwnMessage(msg, jid, text) {
+    if (this.botSentIds.has(msg.key.id)) return;
+    const cmd = (text || '').trim().toLowerCase();
+    if (cmd === '!bot' || cmd === '!pausar') {
+      if (cmd === '!bot') this.store.resume(jid); else this.store.pause(jid, FOREVER);
+      this.log(cmd === '!bot' ? `▶️  Bot reativado em ${jid}` : `⏸️  Bot pausado em ${jid}`);
+      try { await this.sock.sendMessage(jid, { delete: msg.key }); } catch {}
+      return;
+    }
+    if (text) {
+      this.store.pause(jid, this.cfg.humanPauseMs);
+      this.buffers.delete(jid);
+      this.store.pushHistory(jid, 'assistant', text, this.cfg.historyLimit);
+      this.log(`👤 Você respondeu ${jid} — bot pausado por ${this.cfg.humanPauseMs / 3600000}h`);
+    }
+  }
+
+  async onMessages({ messages, type }) {
+    for (const msg of messages) {
+      const jid = msg.key.remoteJid;
+      if (ignoredJid(jid)) continue;
+      if (Number(msg.messageTimestamp) < this.startTs - 30) continue;
+      const text = extractText(msg);
+
+      if (msg.key.fromMe) { await this.handleOwnMessage(msg, jid, text); continue; }
+      if (type !== 'notify' || !text) continue;
+      if (!this.cfg.active) continue;
+
+      const phone = phoneOf(msg.key);
+      if (this.cfg.ownerNumber && phone === this.cfg.ownerNumber) continue;
+
+      const chat = this.store.getChat(jid);
+      this.store.updateChat(jid, { name: msg.pushName || chat.name, phone: phone || chat.phone });
+      if (this.cfg.onlyUnknown && this.savedContacts.has(jidNormalizedUser(jid))) continue;
+      if (this.store.isPaused(jid) || !isWithinWorkHours(this.cfg)) continue;
+
+      this.log(`💬 ${msg.pushName || jid}: ${text.slice(0, 80)}`);
+      try { await this.sock.readMessages([msg.key]); } catch {}
+      if (chat.status === 'novo') {
+        this.store.updateChat(jid, { status: 'frio' });
+        this.store.logLead(jid, 'novo', text.slice(0, 200));
+      }
+      try {
+        if (!(await this.ageGate(jid, this.store.getChat(jid), text))) continue;
+      } catch (e) { this.log('❌ Erro na verificação de idade:', e.message); continue; }
+      this.enqueue(jid, text);
+    }
+  }
+
+  // ---------- aprendizado ----------
+  async learnNow(opts) {
+    if (this.learning) return { analyzed: 0, busy: true };
+    this.learning = true;
+    try { return await learningCycle(this, opts); } finally { this.learning = false; }
+  }
+
+  // ---------- conexão ----------
+  async start() {
+    this.stopped = false;
+    this.startTs = Math.floor(Date.now() / 1000);
+    await this.connect();
+    clearInterval(this.learnTimer);
+    this.learnTimer = setInterval(() => { if (this.cfg.learning) this.learnNow().catch(() => {}); }, LEARN_EVERY_MS);
+  }
+
+  async connect() {
+    if (this.stopped) return;
+    const { state, saveCreds } = await useMultiFileAuthState(this.authDir);
+    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+    this.status.state = 'conectando';
+    const sock = makeWASocket({ version, auth: state, logger, browser: Browsers.macOS('Desktop'), markOnlineOnConnect: false, syncFullHistory: false });
+    this.sock = sock;
+
+    sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+      if (sock !== this.sock) return;
+      if (qr) {
+        this.status.state = 'qr';
+        this.status.qr = await QRCode.toDataURL(qr, { margin: 1, width: 320 }).catch(() => null);
+        this.log(`📱 Aguardando QR Code — escaneie pelo painel (http://localhost:${this.cfg.port})`);
+      }
+      if (connection === 'open') {
+        Object.assign(this.status, { state: 'conectado', qr: null, me: sock.user?.id?.split(':')[0] || null, since: Date.now() });
+        this.log(`✅ Conectado (${this.status.me})`);
+      }
+      if (connection === 'close') {
+        const code = lastDisconnect?.error?.output?.statusCode;
+        this.status.state = this.stopped ? 'parado' : 'desconectado';
+        if (this.stopped) return;
+        if (code === DisconnectReason.loggedOut) {
+          this.log('🚪 Sessão desconectada no celular. Gerando novo QR...');
+          fs.rmSync(this.authDir, { recursive: true, force: true });
+        } else {
+          this.log(`🔌 Conexão caiu (código ${code}). Reconectando...`);
+        }
+        setTimeout(() => this.connect().catch((e) => this.log('❌', e.message)), 3000);
+      }
+    });
+    const addContacts = (list) => list.forEach((c) => c.name && this.savedContacts.add(jidNormalizedUser(c.id)));
+    sock.ev.on('contacts.upsert', addContacts);
+    sock.ev.on('contacts.update', addContacts);
+    sock.ev.on('messages.upsert', (ev) => this.onMessages(ev).catch((e) => this.log('❌', e.message)));
+  }
+
+  async stop({ logout = false } = {}) {
+    this.stopped = true;
+    clearInterval(this.learnTimer);
+    try {
+      if (logout) await this.sock?.logout();
+      else this.sock?.end(undefined);
+    } catch {}
+    this.sock = null;
+    this.status = { state: 'parado', qr: null, me: null, since: Date.now() };
+    this.store.flush();
+  }
+
+  publicStatus() {
+    return { id: this.id, name: this.name, ...this.status, active: this.cfg.active, learning: this.cfg.learning };
+  }
+}

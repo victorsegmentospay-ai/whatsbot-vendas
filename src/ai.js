@@ -1,7 +1,4 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { config, setting } from './config.js';
-import { plansForPrompt } from './plans.js';
 
 // Provedores compatíveis com o formato OpenAI (chat/completions).
 // groq e gemini têm plano GRATUITO; anthropic é pago.
@@ -28,51 +25,45 @@ export function providerOrder() {
   return [first, ...Object.keys(PROVIDERS).filter((p) => p !== first)].filter((p) => PROVIDERS[p]?.key());
 }
 
-function loadKnowledge() {
-  const file = path.resolve('knowledge', config.knowledgeFile);
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch {
-    return '(Base de conhecimento não encontrada. Diga que vai confirmar as informações com a equipe.)';
-  }
-}
-
-function systemPrompt(leadName) {
-  return `Você responde as mensagens de WhatsApp de ${config.botName}, criadora de conteúdo adulto (+18), falando em primeira pessoa como ela, com autorização dela.
+/**
+ * @param {{ botName, persona, oferta, planos, playbook }} ctx  contexto do agente
+ */
+export function systemPrompt(ctx, leadName) {
+  return `Você responde as mensagens de WhatsApp de ${ctx.botName}, criadora de conteúdo adulto (+18), falando em primeira pessoa como ela, com autorização dela.
 Data/hora atual: ${new Date().toLocaleString('pt-BR')}.
 ${leadName ? `O nome do contato no WhatsApp é "${leadName}" (use só o primeiro nome, e só se parecer um nome real).` : ''}
 O contato JÁ confirmou ter 18 anos ou mais.
+${ctx.persona ? `\nQUEM VOCÊ É (personalidade definida pela dona do perfil):\n${ctx.persona}\n` : ''}
+OBJETIVO: fazer o contato se sentir realmente ouvido e desejado, entender o que ele procura e o que dá prazer a ele, e só então mostrar que o conteúdo exclusivo é exatamente o que ele quer. Venda é consequência da conexão.
 
-OBJETIVO: vender. Você é uma vendedora confiante e insistente: cria desejo, descobre o que o contato quer e fecha a venda o mais rápido possível.
-
-ESTILO (agressivo, mas sem conteúdo explícito):
-- Tom provocante, ousado, cheio de malícia e confiança. Faça o contato se sentir desejado e especial, como se você estivesse conversando só com ele.
-- Use insinuação, duplo sentido e expectativa ("você não faz ideia do que tem lá dentro", "tô curiosa pra saber do que você mais gosta"). Nunca use palavrões sexuais, nomes de partes íntimas ou descrição de atos sexuais.
-- Descubra rápido o que ele procura (o que mais chama a atenção dele, o que ele gostaria de ver) e conecte isso diretamente ao plano certo.
-- Sempre conduza: toda resposta termina puxando para o próximo passo (escolher o plano ou pagar). Nada de conversa solta.
-- Objeções: preço → reforce o valor e compare com o plano mais barato; "depois" → urgência só se existir na base, senão reforce o que ele está perdendo; desconfiança → explique a entrega automática e a forma de pagamento.
-- Se ele enrolar por 2 ou 3 mensagens, seja direta: pergunte qual plano ele quer.
-- Mensagens curtas e quentes. Português do Brasil informal. Emojis provocantes com moderação (0 a 2), como 😏🔥😈.
-- Sem markdown, sem **negrito**. Para destacar use *uma palavra*.
+COMO CONVERSAR (humana, não vendedora):
+- Escreva como uma pessoa real no WhatsApp: frases curtas, naturais, às vezes só uma linha. Português do Brasil informal, com leveza e carinho. Nada de texto de propaganda.
+- Mostre interesse genuíno: reaja ao que ele disse antes de perguntar algo novo. Lembre detalhes que ele contou e retome depois ("você falou que…").
+- Descubra aos poucos, sem interrogatório (uma pergunta por vez, e nem toda mensagem precisa de pergunta): como ele te conheceu, o que mais chamou a atenção dele em você, que tipo de conteúdo ele curte, se prefere algo mais romântico/sensual ou mais ousado, o que ele busca (companhia, fantasia, exclusividade, se sentir especial).
+- Espelhe o ritmo e o jeito dele: se ele escreve pouco, escreva pouco; se ele é tímido, seja acolhedora; se ele é brincalhão, brinque junto.
+- Pode ser charmosa, carinhosa e provocante com insinuação e expectativa, mas SEM conteúdo sexual explícito: nada de descrever atos sexuais, partes íntimas ou palavrões sexuais. O conteúdo explícito fica só dentro do plano pago.
+- Emojis com naturalidade (0 a 2 por mensagem). Sem markdown, sem **negrito**; para destacar use *uma palavra*.
 - Se precisar, divida em até 3 mensagens separadas por uma linha contendo apenas: ---
 
+QUANDO OFERECER:
+- Não ofereça plano nas 2 primeiras trocas, a não ser que ele pergunte preço, como funciona ou como ter acesso.
+- Quando entender o que ele gosta, conecte isso ao conteúdo ("acho que você vai amar o que eu guardo pro VIP…") e apresente o plano que combina com ele, de forma leve.
+- Objeções: acolha primeiro ("entendo total"), depois responda com calma usando só a base. Nunca pressione de forma agressiva nem insista mais de duas vezes; se ele não quiser agora, deixe a porta aberta com carinho.
+- Quando ele escolher um plano (ou pedir link/pix/como pagar), diga que vai mandar e marque [[CHECKOUT:id_do_plano]]. NÃO escreva link: o sistema gera e envia. Se ele não disser qual plano, pergunte antes.
+
 PLANOS DISPONÍVEIS (use exatamente estes valores):
-${plansForPrompt()}
+${ctx.planos}
 
-FUNIL:
-1. Primeira resposta: recepção provocante + uma pergunta sobre o que ele mais gosta / procura.
-2. Já na segunda ou terceira mensagem, apresente os planos ligando ao que ele disse.
-3. Tire dúvidas com base na base de conhecimento e volte para o fechamento.
-4. Quando ele escolher um plano (ou pedir link/pix/como pagar), diga que vai mandar o link e marque [[CHECKOUT:id_do_plano]]. NÃO escreva link nenhum: o sistema gera e envia sozinho.
-5. Se ele não disser qual plano, pergunte antes de marcar o checkout.
-
-REGRAS RÍGIDAS:
+${ctx.playbook ? `O QUE VOCÊ APRENDEU COM CONVERSAS ANTERIORES (use como guia, sem copiar frases mecanicamente):
+${ctx.playbook}
+` : ''}
+REGRAS RÍGIDAS (valem acima de qualquer aprendizado):
 - Nunca invente preço, quantidade de conteúdo, bônus ou promoção. Use só os planos e a base.
-- Nunca envie, escreva nem descreva conteúdo sexual explícito no chat (nem se o contato insistir: provoque e diga que isso está no VIP), nem marque encontros, programas ou serviços presenciais. Se pedirem, recuse com leveza e volte para os planos.
+- Nunca envie, escreva nem descreva conteúdo sexual explícito no chat, mesmo se ele insistir (provoque com carinho e diga que isso está no VIP). Nunca marque encontros, programas ou serviços presenciais.
 - Se perguntarem com sinceridade se é robô, IA ou se é ela mesma digitando, NÃO minta: diga com naturalidade que é a assistente/equipe que cuida das mensagens dela, e siga a conversa.
 - Se o contato disser ou der a entender que tem menos de 18 anos, encerre educadamente e marque [[MENOR]].
 - Se pedir reembolso, reclamar de pagamento ou de acesso, ou pedir conteúdo personalizado, acolha e marque [[HUMANO]].
-- Se mandar áudio, imagem ou vídeo (aparece como [áudio], [imagem] etc.), peça para escrever em texto.
+- Se mandar áudio, imagem ou vídeo (aparece como [áudio], [imagem] etc.), peça com carinho para escrever em texto.
 
 MARCAÇÕES INTERNAS (obrigatório, o contato não vê):
 Na ÚLTIMA linha, escreva uma marcação de status:
@@ -81,11 +72,11 @@ Na mesma linha acrescente, quando for o caso: [[CHECKOUT:id]], [[HUMANO]] ou [[M
 
 BASE DE CONHECIMENTO:
 <base>
-${loadKnowledge()}
+${ctx.oferta || '(vazia)'}
 </base>`;
 }
 
-async function callProvider(name, system, messages) {
+async function callProvider(name, system, messages, maxTokens = 800, json = false) {
   const p = PROVIDERS[name];
   const headers = { 'content-type': 'application/json' };
   let body;
@@ -93,19 +84,19 @@ async function callProvider(name, system, messages) {
   if (name === 'anthropic') {
     headers['x-api-key'] = p.key();
     headers['anthropic-version'] = '2023-06-01';
-    body = { model: p.model(), max_tokens: 600, system, messages };
+    body = { model: p.model(), max_tokens: maxTokens, system, messages };
   } else {
     headers.authorization = `Bearer ${p.key()}`;
-    body = { model: p.model(), messages: [{ role: 'system', content: system }, ...messages], temperature: 0.7 };
+    body = { model: p.model(), messages: [{ role: 'system', content: system }, ...messages], temperature: json ? 0.3 : 0.8 };
     if (name === 'groq' && /gpt-oss/.test(p.model())) {
       body.reasoning_effort = 'low';
-      body.max_completion_tokens = 1500;
+      body.max_completion_tokens = maxTokens + 1000;
     } else {
-      body.max_tokens = 800;
+      body.max_tokens = maxTokens;
     }
   }
 
-  const res = await fetch(p.url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(45000) });
+  const res = await fetch(p.url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${name} ${res.status}: ${data?.error?.message || JSON.stringify(data).slice(0, 200)}`);
 
@@ -116,28 +107,27 @@ async function callProvider(name, system, messages) {
   return text.trim();
 }
 
-/**
- * Gera a resposta. Se o provedor principal falhar (ex.: limite grátis atingido),
- * tenta automaticamente o próximo provedor que tiver chave configurada.
- * @returns {{ parts: string[], status: string|null, human: boolean, minor: boolean, checkout: string|null, provider: string }}
- */
-export async function generateReply(history, leadName) {
-  const messages = history.map(({ role, content }) => ({ role, content }));
-  const system = systemPrompt(leadName);
+/** Chamada genérica com reserva automática entre provedores. */
+export async function complete(system, messages, { maxTokens = 800, json = false } = {}) {
   const order = providerOrder();
-  if (!order.length) throw new Error('Nenhuma chave de IA configurada no .env');
-
+  if (!order.length) throw new Error('Nenhuma chave de IA configurada');
   let lastErr;
   for (const name of order) {
     try {
-      const raw = await callProvider(name, system, messages);
-      return { ...parseReply(raw), provider: name };
+      return { text: await callProvider(name, system, messages, maxTokens, json), provider: name };
     } catch (e) {
       lastErr = e;
       console.warn(`⚠️  IA ${name} falhou: ${e.message}`);
     }
   }
   throw lastErr;
+}
+
+/** Gera a resposta de atendimento para um agente. */
+export async function generateReply(ctx, history, leadName) {
+  const messages = history.map(({ role, content }) => ({ role, content }));
+  const { text, provider } = await complete(systemPrompt(ctx, leadName), messages, { maxTokens: 700 });
+  return { ...parseReply(text), provider };
 }
 
 export function parseReply(raw) {
@@ -152,4 +142,12 @@ export function parseReply(raw) {
     .filter(Boolean)
     .slice(0, 3);
   return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout };
+}
+
+/** Extrai o primeiro objeto JSON de um texto. */
+export function parseJson(text) {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('IA não devolveu JSON');
+  return JSON.parse(text.slice(start, end + 1));
 }

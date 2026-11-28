@@ -3,13 +3,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { config, setting, loadSettings, saveSettings, SETTINGS_FIELDS, SECRET_FIELDS } from './config.js';
+import { config, setting, loadSettings, saveSettings, SETTINGS_FIELDS, SECRET_FIELDS, AGENT_FIELDS } from './config.js';
 import { loadPlans } from './plans.js';
 import { parseWebhook } from './payments.js';
 import { generateReply } from './ai.js';
-import * as store from './store.js';
+import { orders } from './store.js';
+import { loadLearning, saveLearning } from './learn.js';
+import { list, getAgent, createAgent, removeAgent, deliverOrder } from './agents.js';
 
-const KNOWLEDGE_DIR = path.resolve('knowledge');
 const ADMIN_HTML = path.resolve('public', 'admin.html');
 const MAX_BODY = 1024 * 1024;
 
@@ -19,8 +20,7 @@ function readBody(req) {
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) { reject(new Error('Corpo muito grande')); req.destroy(); }
-      else chunks.push(c);
+      if (size > MAX_BODY) { reject(new Error('Corpo muito grande')); req.destroy(); } else chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
@@ -30,10 +30,7 @@ function readBody(req) {
 async function readJson(req) {
   const raw = await readBody(req);
   if (!raw) return {};
-  try { return JSON.parse(raw); } catch {
-    // alguns gateways mandam form-urlencoded
-    return Object.fromEntries(new URLSearchParams(raw));
-  }
+  try { return JSON.parse(raw); } catch { return Object.fromEntries(new URLSearchParams(raw)); }
 }
 
 const send = (res, code, data, type = 'application/json; charset=utf-8') => {
@@ -55,15 +52,14 @@ function authorized(req) {
   return safeEqual(pwd ?? '', pass);
 }
 
-function publicSettings() {
+function globalSettings() {
   const s = loadSettings();
-  const out = {};
+  const values = {};
   const secretsSet = {};
   for (const k of SETTINGS_FIELDS) {
-    if (SECRET_FIELDS.includes(k)) { secretsSet[k] = Boolean(setting(k)); out[k] = ''; }
-    else out[k] = s[k] ?? process.env[k] ?? '';
+    if (SECRET_FIELDS.includes(k)) { secretsSet[k] = Boolean(setting(k)); values[k] = ''; } else values[k] = s[k] ?? process.env[k] ?? '';
   }
-  return { values: out, secretsSet };
+  return { values, secretsSet };
 }
 
 function validatePlans(plans) {
@@ -80,34 +76,47 @@ function validatePlans(plans) {
   });
 }
 
-/**
- * @param {{ getStatus: () => object, onPaid: (order) => Promise<void>, pauseChat: (jid)=>void, resumeChat: (jid)=>void }} deps
- */
-export function startServer(deps) {
+function agentState(a) {
+  const learning = loadLearning(a.dir);
+  return {
+    ...a.publicStatus(),
+    settings: Object.fromEntries(AGENT_FIELDS.map((k) => [k, a.settings[k] ?? ''])),
+    oferta: a.readOferta(),
+    planos: loadPlans(a.dir),
+    chats: a.store.listChats().slice(0, 300),
+    learningData: { playbook: learning.playbook, stats: learning.stats, updatedAt: learning.updatedAt, pending: learning.pending,
+      recentes: learning.insights.slice(-10).reverse() },
+  };
+}
+
+export function startServer({ net }) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const route = `${req.method} ${url.pathname}`;
+    const need = () => {
+      const a = getAgent(url.searchParams.get('agent'));
+      if (!a) throw new Error('Agente não encontrado');
+      return a;
+    };
     try {
-      // ---- webhook do gateway (sem senha do painel; protegido por segredo) ----
+      // ---- webhook do gateway (protegido por segredo + token do pedido) ----
       if (url.pathname === '/webhook/pagamento' && req.method === 'POST') {
         const secret = setting('WEBHOOK_SECRET');
         if (!secret || !safeEqual(url.searchParams.get('secret') || '', secret)) return send(res, 401, { ok: false });
-        const payload = await readJson(req);
-        const info = parseWebhook(payload);
-        const order = store.findOrder(info);
+        const info = parseWebhook(await readJson(req));
+        const order = orders.find(info);
         if (order?.webhookToken && info.token !== order.webhookToken) {
           console.log(`⚠️  Webhook com token inválido para o pedido ${order.ref} — ignorado`);
           return send(res, 401, { ok: false });
         }
         console.log(`💳 Webhook: ref=${info.ref} id=${info.gatewayId} status=${info.status} → ${order ? order.ref : 'pedido não encontrado'}`);
-        if (order && info.paid && order.status !== 'pago') await deps.onPaid(order);
-        else if (order && !info.paid) store.updateOrder(order.ref, { gatewayStatus: info.status });
+        if (order && info.paid && order.status !== 'pago') await deliverOrder(order);
+        else if (order && !info.paid) orders.update(order.ref, { gatewayStatus: info.status });
         return send(res, 200, { ok: true });
       }
       if (route === 'GET /health') return send(res, 200, { ok: true });
 
-      // ---- daqui pra baixo: painel ----
-      // Acesso vindo pelo túnel público: só com senha do painel definida.
+      // ---- painel: só local (ou com senha) ----
       const viaTunnel = Boolean(req.headers['cf-ray'] || req.headers['cf-connecting-ip']);
       if (viaTunnel && !config.adminPassword) return send(res, 403, { error: 'Painel disponível só no computador do bot' });
       if (!authorized(req)) {
@@ -117,58 +126,101 @@ export function startServer(deps) {
 
       if (route === 'GET /' || route === 'GET /admin') return send(res, 200, fs.readFileSync(ADMIN_HTML, 'utf8'), 'text/html; charset=utf-8');
 
-      if (route === 'GET /api/state') {
+      // ---- global ----
+      if (route === 'GET /api/overview') {
         return send(res, 200, {
-          whatsapp: deps.getStatus(),
-          settings: publicSettings(),
-          oferta: fs.readFileSync(path.join(KNOWLEDGE_DIR, config.knowledgeFile), 'utf8'),
-          planos: loadPlans(),
-          chats: store.listChats().slice(0, 300),
-          orders: store.listOrders().slice(0, 300),
+          agents: list().map((a) => a.publicStatus()),
+          settings: globalSettings(),
+          tunnelUrl: net.tunnelUrl,
+          aiConfigured: config.hasAnyKey,
+          orders: orders.list().slice(0, 500),
         });
       }
-      if (route === 'GET /api/whatsapp') return send(res, 200, deps.getStatus());
-
+      if (route === 'GET /api/status') return send(res, 200, { agents: list().map((a) => a.publicStatus()), tunnelUrl: net.tunnelUrl });
       if (route === 'POST /api/settings') {
         const body = await readJson(req);
         const patch = {};
         for (const k of SETTINGS_FIELDS) {
           if (!(k in body)) continue;
-          if (SECRET_FIELDS.includes(k) && !body[k]) continue; // vazio = manter a atual
+          if (SECRET_FIELDS.includes(k) && !body[k]) continue; // vazio = manter
           patch[k] = body[k];
         }
         saveSettings(patch);
         return send(res, 200, { ok: true });
       }
-      if (route === 'POST /api/oferta') {
-        const { texto } = await readJson(req);
-        if (typeof texto !== 'string') throw new Error('Texto inválido');
-        fs.writeFileSync(path.join(KNOWLEDGE_DIR, config.knowledgeFile), texto);
-        return send(res, 200, { ok: true });
-      }
-      if (route === 'POST /api/planos') {
-        const { planos } = await readJson(req);
-        const clean = validatePlans(planos);
-        fs.writeFileSync(path.join(KNOWLEDGE_DIR, 'planos.json'), JSON.stringify(clean, null, 2));
-        return send(res, 200, { ok: true, planos: clean });
-      }
-      if (route === 'GET /api/chat') return send(res, 200, { history: store.getHistory(url.searchParams.get('jid')) });
-      if (route === 'POST /api/chat/pause') { const { jid } = await readJson(req); deps.pauseChat(jid); return send(res, 200, { ok: true }); }
-      if (route === 'POST /api/chat/resume') { const { jid } = await readJson(req); deps.resumeChat(jid); return send(res, 200, { ok: true }); }
-
       if (route === 'POST /api/orders/mark-paid') {
         const { ref } = await readJson(req);
-        const order = store.findOrder({ ref });
+        const order = orders.find({ ref });
         if (!order) throw new Error('Pedido não encontrado');
-        if (order.status !== 'pago') await deps.onPaid(order);
+        if (order.status !== 'pago') await deliverOrder(order);
         return send(res, 200, { ok: true });
       }
 
-      if (route === 'POST /api/simular') {
+      // ---- agentes ----
+      if (route === 'POST /api/agents') {
+        const { name } = await readJson(req);
+        if (!String(name || '').trim()) throw new Error('Dê um nome ao agente');
+        const a = await createAgent(String(name).trim());
+        return send(res, 200, { ok: true, id: a.id });
+      }
+      if (route === 'POST /api/agents/remove') {
+        const { id } = await readJson(req);
+        await removeAgent(id);
+        return send(res, 200, { ok: true });
+      }
+      if (route === 'GET /api/agent') return send(res, 200, agentState(need()));
+      if (route === 'POST /api/agent/settings') {
+        const a = need();
+        a.saveSettings(await readJson(req));
+        return send(res, 200, { ok: true });
+      }
+      if (route === 'POST /api/agent/oferta') {
+        const a = need();
+        const { texto } = await readJson(req);
+        if (typeof texto !== 'string') throw new Error('Texto inválido');
+        fs.writeFileSync(path.join(a.dir, 'oferta.md'), texto);
+        return send(res, 200, { ok: true });
+      }
+      if (route === 'POST /api/agent/planos') {
+        const a = need();
+        const clean = validatePlans((await readJson(req)).planos);
+        fs.writeFileSync(path.join(a.dir, 'planos.json'), JSON.stringify(clean, null, 2));
+        return send(res, 200, { ok: true, planos: clean });
+      }
+      if (route === 'POST /api/agent/reconnect') {
+        const a = need();
+        await a.stop();
+        await a.start();
+        return send(res, 200, { ok: true });
+      }
+      if (route === 'POST /api/agent/logout') {
+        const a = need();
+        await a.stop({ logout: true });
+        fs.rmSync(a.authDir, { recursive: true, force: true });
+        await a.start();
+        return send(res, 200, { ok: true });
+      }
+      if (route === 'GET /api/agent/chat') return send(res, 200, { history: need().store.getHistory(url.searchParams.get('jid')) });
+      if (route === 'POST /api/agent/chat/pause') { const a = need(); const { jid } = await readJson(req); a.store.pause(jid, 100 * 365 * 24 * 3600 * 1000); return send(res, 200, { ok: true }); }
+      if (route === 'POST /api/agent/chat/resume') { const a = need(); const { jid } = await readJson(req); a.store.resume(jid); return send(res, 200, { ok: true }); }
+      if (route === 'POST /api/agent/simular') {
+        const a = need();
         const { history } = await readJson(req);
         if (!Array.isArray(history) || !history.length) throw new Error('Histórico vazio');
-        const r = await generateReply(history.slice(-40), 'Cliente Teste');
-        return send(res, 200, r);
+        return send(res, 200, await generateReply(a.context(), history.slice(-40), 'Cliente Teste'));
+      }
+      if (route === 'POST /api/agent/learning') {
+        const a = need();
+        const { playbook } = await readJson(req);
+        const data = loadLearning(a.dir);
+        if (typeof playbook === 'string') { data.playbook = playbook; data.updatedAt = Date.now(); }
+        saveLearning(a.dir, data);
+        return send(res, 200, { ok: true });
+      }
+      if (route === 'POST /api/agent/learning/run') {
+        const a = need();
+        const r = await a.learnNow({ max: 5, force: true });
+        return send(res, 200, { ok: true, ...r });
       }
 
       return send(res, 404, { error: 'Não encontrado' });

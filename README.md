@@ -1,4 +1,4 @@
-# 💬 WhatsBot Vendas — atendimento com IA + painel
+# 💬 WhatsBot Vendas — agentes de atendimento com IA + painel
 
 Bot de WhatsApp que atende como a modelo (com autorização dela), confirma a idade (18+), apresenta os planos, gera o link de pagamento no gateway e entrega o acesso automaticamente quando o pagamento é confirmado. Tudo é configurado por um **painel no navegador**.
 
@@ -16,9 +16,19 @@ Bot de WhatsApp que atende como a modelo (com autorização dela), confirma a id
 
 O iniciador instala tudo, impede o Mac de dormir e reinicia o bot se ele cair. A sessão do WhatsApp fica salva em `auth/`.
 
+## Vários agentes (1 por número)
+Na barra lateral do painel, **+ Novo agente** cria um agente com WhatsApp, persona, oferta, planos, conversas e aprendizado próprios. Escaneie o QR Code com o celular do número dele. Todos rodam ao mesmo tempo, na mesma janela.
+- **Persona e oferta**: nome da modelo, personalidade/jeito de falar e base de conhecimento.
+- **Ajustes do agente**: idade, horário, mensagens de pagamento (vazio = padrão geral).
+- **Pagamento** e **Inteligência** valem para todos.
+- Arquivos de cada agente: `data/agents/<id>/`. Ao remover, a pasta vai para `data/agentes_removidos/`.
+
+## Aprendizado contínuo
+Cada conversa encerrada (venda confirmada, ou 6h sem resposta com pelo menos 3 mensagens do lead) é analisada pela IA: o que aproximou, o que esfriou, objeções e o perfil do lead. A cada 3 análises (ou a cada venda) o agente reescreve o próprio **manual de atendimento**, que entra nas instruções das próximas conversas. O manual aparece na aba **Aprendizado** e pode ser editado à mão; as regras de segurança sempre ficam acima dele. Não é re-treino de modelo: é uma memória de boas práticas que melhora com o volume de conversas.
+
 ## Como o atendimento funciona
 1. Primeira mensagem do contato → o bot pede a confirmação de **18+** (SIM/NÃO). Quem responde NÃO é bloqueado.
-2. A IA conversa no tom da modelo, desperta interesse e apresenta os planos. **Não envia nem descreve conteúdo explícito no chat** (isso fica dentro do plano pago).
+2. A IA conversa de forma humana no tom da persona, cria conexão, descobre o que o lead gosta e só então apresenta o plano que combina com ele. **Não envia nem descreve conteúdo explícito no chat** (isso fica dentro do plano pago).
 3. O cliente escolhe o plano → o bot gera a cobrança e envia o link (e o Pix copia e cola, se o gateway devolver).
 4. O gateway confirma o pagamento (webhook) → o bot envia a **mensagem de entrega** do plano e te avisa: 💰 VENDA!
 5. Se perguntarem com sinceridade se é robô, o bot diz que é a assistente/equipe que cuida das mensagens dela, sem mentir.
@@ -69,8 +79,11 @@ Painel em `http://IP-DA-VPS:3000` (protegido pela senha).
 
 ## Estrutura
 ```
-src/index.js     WhatsApp, verificação de idade, checkout, entrega, alertas
-src/ai.js        prompt (persona da modelo) + IA com reserva automática
+src/index.js     inicialização, trava de cópia única, túnel
+src/agents.js    cria/carrega/remove agentes (e migra a versão de agente único)
+src/agent.js     um agente: WhatsApp, idade, conversa, checkout, entrega, alertas
+src/learn.js     análise de conversas e manual de atendimento
+src/ai.js        prompt (persona) + IA com reserva automática
 src/server.js    painel, API do painel e webhook do gateway
 src/payments.js  criação de cobrança e leitura do webhook
 src/plans.js     planos (knowledge/planos.json)
