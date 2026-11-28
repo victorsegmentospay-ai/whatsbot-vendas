@@ -86,6 +86,7 @@ NEGOCIAÇÃO (quando ele achar caro ou disser que não pode pagar):
 ` : ''}
 OPÇÕES DISPONÍVEIS (use exatamente estes valores):
 ${ctx.planos}
+Ao apresentar uma opção, descreva-a SÓ com o que está escrito nela. Nunca passe quantidades, duração ou benefícios de uma opção para outra (ex.: o número de fotos e vídeos do acervo vale só para o VIP, não para os packs).
 
 ${ctx.playbook ? `O QUE VOCÊ APRENDEU COM CONVERSAS ANTERIORES (use como guia, sem copiar frases mecanicamente):
 ${ctx.playbook}
