@@ -29,7 +29,10 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const FOREVER = 100 * 365 * 24 * 3600 * 1000;
 const LEARN_EVERY_MS = 10 * 60 * 1000;
 
-const YES = /^\s*(s|sim|ss|simm+|tenho|confirmo|claro|com certeza|yes|y|maior|\+?18|1[89]|[2-9]\d)\b/i;
+const YES = /^\s*(?:k+\s+|haha\s+)?(s|sim|ss|simm+|siim+|tenho|confirmo|claro|com certeza|obvio|óbvio|logico|lógico|aham|uhum|sou|sou sim|sou maior|yes|y|maior|\+?18|1[89]|[2-9]\d)\b/i;
+// idade dita espontaneamente na conversa ("tenho 25 anos", "25 anos", "sou maior de idade")
+const STATED_ADULT = /(tenho\s+(1[89]|[2-9]\d)\s*(anos)?\b|^\s*(1[89]|[2-9]\d)\s*anos?\s*[.!]*\s*$|sou maior( de idade)?\b|\bsou de maior\b)/i;
+const STATED_MINOR = /(tenho\s+(1[0-7])\s*(anos)?\b|\b(1[0-7])\s*anos\b|sou menor( de idade)?\b|menor de idade)/i;
 const NO = /^\s*(n|n[aã]o|nao|nop|menor|sou menor|tenho 1[0-7]|1[0-7]|no)(?![a-z0-9])/i;
 
 function extractText(msg) {
@@ -183,7 +186,7 @@ export class Agent {
     if (chat.age !== 'ok') {
       // pergunta a idade e envia a prévia assim que ele confirmar
       this.store.updateChat(jid, { age: 'perguntado', pendingAgePreview: id }, false);
-      await this.typeAndSend(jid, 'Antes de eu te mostrar, só confirma pra mim: você tem 18 anos ou mais? Responde *SIM* ou *NÃO* 🙂', false);
+      await this.typeAndSend(jid, 'hmm antes de te mostrar… você é maior de 18 né, lindo? 😏', false);
       this.log(`🔞 Prévia aguardando ${this.label(chat, jid)} confirmar 18+`);
       return false;
     }
@@ -260,7 +263,7 @@ export class Agent {
         this.enqueue(jid, '(confirmei que tenho 18 anos ou mais)');
         return false;
       }
-      await this.typeAndSend(jid, 'Só preciso que você confirme: tem 18 anos ou mais? Responde *SIM* ou *NÃO* 🙂');
+      await this.typeAndSend(jid, 'me confirma só isso que eu já continuo: você tem mais de 18? 🙈');
       return false;
     }
     this.store.updateChat(jid, { age: 'perguntado', firstMessage: text.slice(0, 500) });
@@ -279,7 +282,7 @@ export class Agent {
     // Sem idade confirmada, não gera cobrança: pergunta primeiro.
     if (chat.age !== 'ok') {
       this.store.updateChat(jid, { age: 'perguntado', pendingAgePlan: { id: base.id, price: offered || null } }, false);
-      await this.typeAndSend(jid, 'Antes de eu te mandar o Pix, só confirma pra mim, amor: você tem 18 anos ou mais? Responde *SIM* ou *NÃO* 🙂', false);
+      await this.typeAndSend(jid, 'te mando já já 😘 só me confirma que você é maior de 18, tá?', false);
       return;
     }
     // Preço negociado: nunca acima do preço cheio nem abaixo do mínimo (piso garantido pelo sistema).
@@ -510,6 +513,22 @@ export class Agent {
         }
       }
       try {
+        {
+          const c = this.store.getChat(jid);
+          if (c.age !== 'ok' && c.age !== 'bloqueado' && text) {
+            if (STATED_MINOR.test(text) && !STATED_ADULT.test(text)) {
+              this.store.updateChat(jid, { age: 'bloqueado', pausedUntil: Date.now() + FOREVER, status: 'bloqueado' });
+              this.store.logLead(jid, 'bloqueado_menor', text.slice(0, 200));
+              this.log(`⛔ ${this.label(c, jid)} disse ser menor — bloqueado`);
+              await this.typeAndSend(jid, this.cfg.ageGateDenyMessage);
+              continue;
+            }
+            if (STATED_ADULT.test(text) && c.age !== 'perguntado') {
+              this.store.updateChat(jid, { age: 'ok' }, false);
+              this.log(`✅ ${this.label(c, jid)} disse a idade (18+) na conversa`);
+            }
+          }
+        }
         if (!(await this.ageGate(jid, this.store.getChat(jid), text))) continue;
       } catch (e) { this.log('❌ Erro na verificação de idade:', e.message); continue; }
       this.enqueue(jid, text);
