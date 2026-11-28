@@ -383,13 +383,26 @@ startServer({
 // Segredo do webhook: gera um automaticamente se não existir
 if (!setting('WEBHOOK_SECRET')) saveSettings({ WEBHOOK_SECRET: crypto.randomBytes(18).toString('base64url') });
 
-// Endereço público automático (túnel) quando não há PUBLIC_URL fixa
-if (!setting('PUBLIC_URL') && setting('AUTO_TUNNEL', 'true').toLowerCase() !== 'false' && setting('PAYMENT_MODE', 'omegapay') !== 'link') {
-  startTunnel(config.port, (url) => {
-    status.tunnelUrl = url;
-    if (url) process.env.PUBLIC_URL = url; else delete process.env.PUBLIC_URL;
-  });
+// Endereço público automático (túnel) quando não há PUBLIC_URL fixa.
+// Verifica a cada 15s: se você ativar a OmegaPay no painel, o túnel abre sozinho.
+let tunnel = null;
+function ensureTunnel() {
+  const wanted = !setting('PUBLIC_URL') && setting('AUTO_TUNNEL', 'true').toLowerCase() !== 'false'
+    && setting('PAYMENT_MODE', 'omegapay').toLowerCase() !== 'link';
+  if (wanted && !tunnel) {
+    tunnel = startTunnel(config.port, (url) => {
+      status.tunnelUrl = url;
+      if (url) process.env.PUBLIC_URL = url; else delete process.env.PUBLIC_URL;
+    });
+  } else if (!wanted && tunnel) {
+    tunnel.stop();
+    tunnel = null;
+    status.tunnelUrl = null;
+    delete process.env.PUBLIC_URL;
+  }
 }
+ensureTunnel();
+setInterval(ensureTunnel, 15000);
 
 if (!config.hasAnyKey) log('⚠️  Nenhuma chave de IA configurada. Abra o painel e cole sua chave grátis da Groq.');
 start();
