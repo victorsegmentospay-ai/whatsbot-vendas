@@ -9,7 +9,7 @@ const PERMISSION = /(quer que eu|posso te|te conto|te mostro|quer saber|quer ver
 const ACCEPT = /^\s*(sim|siim+|s+|quero|quero sim|claro|manda|conta|me conta|bora|pode|pode sim|aham|uhum|com certeza|mostra|me mostra|fala|ss|opa|demais|quero muito|obvio|lógico|logico)\b/;
 const HOT = /(🔥|😍|😏|🥵|😈|🤤|❤️|😘|💋|\bsexy\b|gostos[ao]|delicia|maravilhos[ao]|linda|perfeita|curto|adoro|amo|gosto muito|tesao|safad|provocante|quero muito|imagina)/g;
 // mensagens explícitas/picantes do lead (sinal forte de desejo)
-const EXPLICIT = /(\bpau\b|\bpica\b|\brola\b|\bpiroca\b|\bbuceta\b|\bxoxota\b|\bxereca\b|\bpeitos?\b|\bpeitinhos?\b|\bbunda\b|\brabo\b|\bcu\b|\bnua\b|\bpelada\b|\bfoder\b|\bfude\b|\btransar\b|\bmamar\b|\bchupar\b|\bgozar\b|\bgozei\b|\bpunheta\b|\bsiririca\b|\bduro\b|\bexcitad[oa]\b|\btesud[oa]\b|\bteso\b|\bcom tesao\b|\bnudes?\b|\bsem roupa\b|\bpelad[oa]\b|\bsentar\b|\bcavalgar\b|\bmeter\b|\bcomer voce\b|\bte comer\b|\bgostosa demais\b)/;
+const EXPLICIT = /(\b(pau|pica|rola|piroca|pirocao|cacete|buceta|bct|xoxota|xereca|xana|ppk|peit\w*|bund\w*|rabo|rabinho|cu|cuzinho|bucet\w*|nu|nua|nuas?|nuinha|nudes?|pelad\w*|foder|fode|fude|fod\w*|transar|transa|trepar|mamar|mamada|chupar|chupa|chupada|goza\w*|gozei|punhet\w*|siririca|excitad\w*|tesud\w*|tesao|teso|meter|metendo|sentar|sentada|sentadinha|cavalgar|safadeza|putaria|putinha|gostosa demais)\b|sem roupa|te comer|comer voce|de quatro|me deixou duro|to duro|fiquei duro)/;
 const COLD = /^\s*(ok|okay|blz|beleza|hm+|hum+|ah|aff|kk+|haha+|rs+|nada|sei la|talvez|depois|vou ver)\s*[.!?]*\s*$/;
 
 /**
