@@ -23,15 +23,24 @@ import * as store from './store.js';
 // ---------- impede duas cópias rodando ao mesmo tempo ----------
 const LOCK_FILE = 'data/bot.pid';
 fs.mkdirSync('data', { recursive: true });
-try {
-  const other = Number(fs.readFileSync(LOCK_FILE, 'utf8'));
-  if (other && other !== process.pid) {
-    process.kill(other, 0); // lança erro se o processo não existe
-    console.error(`⚠️  O bot já está rodando (processo ${other}). Feche esta janela: só pode haver uma cópia aberta.`);
-    process.exit(3);
+function takeLock() {
+  for (let i = 0; i < 2; i++) {
+    try {
+      fs.writeFileSync(LOCK_FILE, String(process.pid), { flag: 'wx' }); // criação exclusiva (atômica)
+      return true;
+    } catch {
+      let other = 0;
+      try { other = Number(fs.readFileSync(LOCK_FILE, 'utf8')); } catch {}
+      try { if (other) { process.kill(other, 0); return false; } } catch { /* processo morto */ }
+      try { fs.rmSync(LOCK_FILE); } catch {} // trava velha: remove e tenta de novo
+    }
   }
-} catch { /* sem trava ou processo antigo morto */ }
-fs.writeFileSync(LOCK_FILE, String(process.pid));
+  return false;
+}
+if (!takeLock()) {
+  console.error('⚠️  O bot já está rodando em outra janela. Feche esta: só pode haver uma cópia aberta.');
+  process.exit(3);
+}
 const releaseLock = () => { try { if (Number(fs.readFileSync(LOCK_FILE, 'utf8')) === process.pid) fs.rmSync(LOCK_FILE); } catch {} };
 process.on('exit', releaseLock);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0));

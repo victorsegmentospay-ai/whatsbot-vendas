@@ -174,6 +174,12 @@ export function startServer(deps) {
   server.listen(config.port, host, () => {
     console.log(`🖥️  Painel: http://localhost:${config.port}${config.adminPassword ? '' : '  (sem senha: defina ADMIN_PASSWORD no .env)'}`);
   });
-  server.on('error', (e) => console.error('❌ Painel não iniciou:', e.message));
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+      console.error(`⚠️  A porta ${config.port} já está em uso: provavelmente o bot já está aberto em outra janela. Encerrando esta cópia.`);
+      process.exit(3);
+    }
+    console.error('❌ Painel não iniciou:', e.message);
+  });
   return server;
 }
