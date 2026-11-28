@@ -17,11 +17,25 @@ export function startTunnel(port, onUrl) {
         log('⬇️  Baixando o cloudflared (só na primeira vez)...');
         await install(bin);
       }
-      const t = Tunnel.quick(`http://localhost:${port}`);
+      // http2 (porta 443/TCP) funciona em redes que bloqueiam QUIC/UDP.
+      const t = Tunnel.quick(`http://127.0.0.1:${port}`, { '--protocol': 'http2', '--no-autoupdate': true });
       current = t;
-      t.once('url', (url) => {
+      let url = null;
+      let connected = false;
+      let announced = false;
+      const announce = () => {
+        if (announced || !url || !connected) return;
+        announced = true;
         log(`🌐 Endereço público do webhook: ${url}`);
         onUrl(url);
+      };
+      // Só divulga o endereço depois que a conexão com a Cloudflare estiver ativa.
+      t.once('url', (u) => { url = u; announce(); });
+      t.on('connected', () => { connected = true; announce(); });
+      t.on('stderr', (line) => {
+        if (/\bERR\b|failed|error/i.test(line) && !/Cannot determine default (configuration|origin)/i.test(line)) {
+          log('⚠️  Túnel:', String(line).trim().slice(0, 200));
+        }
       });
       t.on('error', (e) => log('⚠️  Túnel:', e.message));
       t.on('exit', (code) => {
