@@ -18,7 +18,7 @@ import makeWASocket, {
 import { makeConfig, setting, isWithinWorkHours, AGENT_FIELDS } from './config.js';
 import { generateReply } from './ai.js';
 import { getPlan, brl, plansForPrompt } from './plans.js';
-import { createCharge, newRef } from './payments.js';
+import { createCharge, newRef, validDocument, looksLikeDocument } from './payments.js';
 import { createStore, orders } from './store.js';
 import { loadLearning, learningCycle } from './learn.js';
 
@@ -178,7 +178,20 @@ export class Agent {
     }
     const ref = newRef();
     try {
-      const charge = await createCharge(plan, { ref, phone: chat.phone, name: chat.name });
+      let charge;
+      try {
+        charge = await createCharge(plan, { ref, phone: chat.phone, name: chat.name, document: chat.document });
+      } catch (e) {
+        // gateway exige CPF do comprador: pede ao lead e gera o Pix quando ele mandar
+        if (/document|cpf/i.test(e.message) && !chat.document) {
+          this.store.updateChat(jid, { pendingPlan: plan.id });
+          await this.typeAndSend(jid, this.cfg.documentMessage.replaceAll('{plano}', plan.nome), false);
+          this.store.pushHistory(jid, 'assistant', `[pedi o CPF para gerar o Pix do plano ${plan.nome}]`, this.cfg.historyLimit);
+          this.log(`🪪 Pedindo CPF a ${this.label(chat, jid)} para gerar o Pix`);
+          return;
+        }
+        throw e;
+      }
       orders.create({ ref, agentId: this.id, agentName: this.name, jid, planId: plan.id, plano: plan.nome, valor: plan.preco, phone: chat.phone, name: chat.name,
         link: charge.link || null, gatewayId: charge.gatewayId || null, webhookToken: charge.webhookToken || null });
       const fill = (t) => t.replaceAll('{plano}', plan.nome).replaceAll('{preco}', brl(plan.preco)).replaceAll('{link}', charge.link || '');
@@ -316,11 +329,27 @@ export class Agent {
       if (this.cfg.onlyUnknown && this.savedContacts.has(jidNormalizedUser(jid))) continue;
       if (this.store.isPaused(jid) || !isWithinWorkHours(this.cfg)) continue;
 
-      this.log(`💬 ${msg.pushName || jid}: ${text.slice(0, 80)}`);
+      this.log(`💬 ${msg.pushName || jid}: ${text.slice(0, 80).replace(/\d[\d.\-\/ ]{9,}\d/g, "[número oculto]")}`);
       try { await this.sock.readMessages([msg.key]); } catch {}
       if (chat.status === 'novo') {
         this.store.updateChat(jid, { status: 'frio' });
         this.store.logLead(jid, 'novo', text.slice(0, 200));
+      }
+      // aguardando CPF para gerar o Pix?
+      const cur = this.store.getChat(jid);
+      if (cur.pendingPlan) {
+        const doc = validDocument(text);
+        if (doc) {
+          const planId = cur.pendingPlan;
+          this.store.updateChat(jid, { document: doc, pendingPlan: null });
+          this.store.pushHistory(jid, 'user', '[cliente enviou o CPF]', this.cfg.historyLimit);
+          await this.sendCheckout(jid, planId);
+          continue;
+        }
+        if (looksLikeDocument(text)) {
+          await this.typeAndSend(jid, 'Hmm, esse CPF não parece válido 🤔 Confere e me manda de novo, só os números?');
+          continue;
+        }
       }
       try {
         if (!(await this.ageGate(jid, this.store.getChat(jid), text))) continue;

@@ -236,6 +236,7 @@
         <h3>Mensagens de pagamento</h3>
         <div class="grid g2">
           <div><label>Junto com o Pix (OmegaPay)</label><textarea class="prose" data-a="PIX_MESSAGE" style="min-height:90px" placeholder="Vazio = padrão"></textarea><p class="hint">Variáveis: {plano} {preco}</p></div>
+          <div><label>Pedido de CPF (quando o gateway exige)</label><textarea class="prose" data-a="DOCUMENT_MESSAGE" style="min-height:90px" placeholder="Vazio = padrão"></textarea><p class="hint">Variável: {plano}. O CPF é validado, não vai para a IA nem para o aprendizado.</p></div>
           <div><label>Junto com o link (link fixo/API)</label><textarea class="prose" data-a="CHECKOUT_MESSAGE" style="min-height:90px" placeholder="Vazio = padrão"></textarea><p class="hint">Variáveis: {plano} {preco} {link}</p></div>
         </div>
       </div>

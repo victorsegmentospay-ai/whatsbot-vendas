@@ -78,7 +78,8 @@ async function createChargeOmega(plan, order) {
   const client = { name: (order.name || '').trim().length >= 3 ? order.name.trim() : 'Cliente WhatsApp', email };
   const phone = nationalPhone(order.phone);
   if (phone) client.phone = phone;
-  if (env('OMEGAPAY_DOCUMENT')) client.document = env('OMEGAPAY_DOCUMENT');
+  const doc = order.document || env('OMEGAPAY_DOCUMENT');
+  if (doc) client.document = doc;
 
   const body = {
     identifier: order.ref,
@@ -105,6 +106,28 @@ async function createChargeOmega(plan, order) {
   }
   return { link: null, pix: data.pix.code, qrImage: data.pix.image || null, gatewayId: data.transactionId, webhookToken: data.webhookToken || null };
 }
+
+/** Valida CPF (11 dígitos) ou CNPJ (14 dígitos). Retorna só os dígitos, ou null. */
+export function validDocument(text) {
+  const candidates = String(text || '').match(/\d[\d.\-\/ ]{9,20}\d/g) || [];
+  for (const c of candidates) {
+    const d = c.replace(/\D/g, '');
+    if (d.length === 11 && cpfOk(d)) return d;
+    if (d.length === 14 && cnpjOk(d)) return d;
+  }
+  return null;
+}
+function cpfOk(d) {
+  if (/^(\d)\1{10}$/.test(d)) return false;
+  const calc = (n) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  return calc(9) === Number(d[9]) && calc(10) === Number(d[10]);
+}
+function cnpjOk(d) {
+  if (/^(\d)\1{13}$/.test(d)) return false;
+  const calc = (n) => { const w = n === 12 ? [5,4,3,2,9,8,7,6,5,4,3,2] : [6,5,4,3,2,9,8,7,6,5,4,3,2]; let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * w[i]; const r = s % 11; return r < 2 ? 0 : 11 - r; };
+  return calc(12) === Number(d[12]) && calc(13) === Number(d[13]);
+}
+export const looksLikeDocument = (text) => (String(text || '').replace(/\D/g, '').length >= 11);
 
 export function newRef() {
   return `wb_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
