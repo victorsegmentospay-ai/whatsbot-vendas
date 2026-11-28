@@ -173,7 +173,6 @@ export class Agent {
     if (sent.includes(id) || sent.length >= this.cfg.previewLimit) return false;
     const p = previewFile(this.dir, id);
     if (!p) { this.log(`⚠️  IA pediu prévia inexistente: ${id}`); return false; }
-    const media = fs.readFileSync(p.path);
     try {
       await this.sock.presenceSubscribe(jid);
       await this.sock.sendPresenceUpdate(p.tipo === 'video' ? 'recording' : 'composing', jid);
@@ -184,7 +183,8 @@ export class Agent {
     const at = Math.max(now, this.nextSendAt || 0);
     this.nextSendAt = at + rand(900, 1600);
     if (at > now) await sleep(at - now);
-    const msg = { [p.tipo]: media, mimetype: p.mime, ...(p.unica ? { viewOnce: true } : {}) };
+    const mimetype = p.tipo === 'video' ? (p.mime === 'video/3gpp' ? 'video/3gpp' : 'video/mp4') : p.mime;
+    const msg = { [p.tipo]: { url: p.path }, mimetype, ...(p.unica ? { viewOnce: true } : {}) };
     const out = await this.sock.sendMessage(jid, msg);
     if (out?.key?.id) this.botSentIds.add(out.key.id);
     this.store.updateChat(jid, { previews: [...sent, id] }, false);

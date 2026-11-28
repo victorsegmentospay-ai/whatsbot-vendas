@@ -77,6 +77,13 @@
   .empty{color:var(--muted);text-align:center;padding:30px}
   .agenthead{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-bottom:4px}
   @media (max-width:860px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.g2,.g3,.g4,.chatwrap{grid-template-columns:1fr}.qrbox{flex-direction:column}}
+.pvdrop{border:2px dashed rgba(255,255,255,.18);border-radius:14px;padding:26px;text-align:center;cursor:pointer;transition:.15s}
+.pvdrop:hover,.pvdrop.on{border-color:var(--accent);background:rgba(255,79,139,.06)}
+.pvq{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13px}
+.pvqn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pvqbar{width:140px;height:6px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden}
+.pvqbar i{display:block;height:100%;background:var(--accent);transition:width .2s}
+.pvqs{width:170px;text-align:right;font-size:12px}
 </style>
 </head>
 <body>
@@ -167,17 +174,22 @@
 
     <!-- PRÉVIAS -->
     <section class="sec" id="s-previas">
-      <h1>Prévias</h1><p class="sub">Fotos ou vídeos curtos que o agente envia na hora certa para despertar desejo (só para quem confirmou 18+, no máximo uma de cada por lead).</p>
-      <div class="card" style="border-color:rgba(255,201,77,.4)"><b>⚠️ Recomendação:</b> use prévias <b>sugestivas, não explícitas</b> (ensaio, bastidores, censuradas). Enviar mídia adulta pelo WhatsApp aumenta muito o risco de banimento do número.</div>
+      <h1>Prévias</h1><p class="sub">Fotos ou vídeos que o agente envia na hora certa para despertar desejo (só para quem confirmou 18+, no máximo uma de cada por lead). O sistema não abre nem analisa as mídias: o agente só conhece a descrição que você escrever.</p>
       <div class="card">
-        <h3>Enviar nova prévia</h3>
-        <div class="grid g2">
-          <div><label>Arquivo (JPG, PNG, MP4 ou MOV, até 16 MB)</label><input type="file" id="pvFile" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"></div>
-          <div><label>Envio</label><label class="switch" style="margin-top:8px"><input type="checkbox" id="pvOnce" checked><span class="tr"></span><span>Visualização única (some depois de vista)</span></label></div>
-          <div><label>Descrição para o agente (o que aparece)</label><input id="pvLegenda" placeholder="Ex.: foto de lingerie vermelha de renda, rosto escondido"></div>
-          <div><label>Quando usar</label><input id="pvQuando" placeholder="Ex.: quando ele falar que gosta de lingerie"></div>
+        <h3>Enviar prévias</h3>
+        <div id="pvDrop" class="pvdrop" onclick="$('#pvFile').click()">
+          <div style="font-size:28px">⬆️</div>
+          <b>Arraste fotos e vídeos aqui ou clique para escolher</b>
+          <div class="sub" style="margin:4px 0 0">Vários de uma vez · JPG, PNG, WEBP, HEIC (iPhone), MP4, MOV · até 100 MB cada</div>
         </div>
-        <div class="row" style="margin-top:12px"><button class="btn" id="pvBtn" onclick="uploadPreview()">Enviar prévia</button></div>
+        <input type="file" id="pvFile" multiple accept="image/*,video/*,.heic,.heif,.mov,.mp4,.m4v" style="display:none" onchange="queueFiles(this.files)">
+        <div class="grid g2" style="margin-top:12px">
+          <div><label>Descrição para o agente (opcional, vale para os arquivos deste envio)</label><input id="pvLegenda" placeholder="Ex.: foto de lingerie vermelha, rosto escondido"></div>
+          <div><label>Quando usar (opcional)</label><input id="pvQuando" placeholder="Ex.: quando ele falar que gosta de lingerie"></div>
+          <div><label class="switch" style="margin-top:8px"><input type="checkbox" id="pvOnce" checked><span class="tr"></span><span>Visualização única (some depois de vista)</span></label></div>
+        </div>
+        <div id="pvQueue" style="margin-top:12px"></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="pvBtn" onclick="uploadPreviews()">Enviar prévias</button></div>
       </div>
       <div id="pvList"></div>
     </section>
@@ -538,7 +550,7 @@ function renderPreviews() {
     const src = '/api/agent/previa' + q() + '&id=' + encodeURIComponent(p.id);
     return `<div class="plan">
       ${p.tipo === 'video' ? `<video src="${src}" style="width:100%;border-radius:10px;max-height:220px;background:#000" controls muted></video>` : `<img src="${src}" style="width:100%;border-radius:10px;max-height:220px;object-fit:cover">`}
-      <div style="margin-top:10px"><label>Descrição</label><input value="${esc(p.legenda)}" onchange="previewUpdate('${p.id}',{legenda:this.value})"></div>
+      <div style="margin-top:10px"><label>Descrição</label><input value="${esc(p.legenda)}" placeholder="Sem descrição: o agente só sabe que é ${p.tipo === 'video' ? 'um vídeo' : 'uma foto'}" onchange="previewUpdate('${p.id}',{legenda:this.value})"></div>
       <div style="margin-top:8px"><label>Quando usar</label><input value="${esc(p.quando)}" onchange="previewUpdate('${p.id}',{quando:this.value})"></div>
       <div class="row" style="margin-top:10px;justify-content:space-between">
         <label class="switch"><input type="checkbox" ${p.unica ? 'checked' : ''} onchange="previewUpdate('${p.id}',{unica:this.checked})"><span class="tr"></span><span style="font-size:12px">Visualização única</span></label>
@@ -546,18 +558,59 @@ function renderPreviews() {
       </div>
     </div>`; }).join('')}</div>` : '<div class="card empty">Nenhuma prévia ainda. Envie a primeira acima.</div>';
 }
-async function uploadPreview() {
-  const f = $('#pvFile').files[0];
-  if (!f) return toast('Escolha um arquivo', 1);
-  if (f.size > 16 * 1024 * 1024) return toast('Arquivo maior que 16 MB', 1);
-  const b = $('#pvBtn'); b.disabled = true; b.textContent = 'Enviando…';
-  try {
-    const dados = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
-    await api('/api/agent/previas' + q(), { mime: f.type, dados, legenda: $('#pvLegenda').value, quando: $('#pvQuando').value, unica: $('#pvOnce').checked });
-    $('#pvFile').value = ''; $('#pvLegenda').value = ''; $('#pvQuando').value = '';
-    toast('Prévia adicionada ✅'); await loadAgent(false); renderPreviews();
-  } catch (e) { toast(e.message, 1); } finally { b.disabled = false; b.textContent = 'Enviar prévia'; }
+let pvQueue = [];
+function fmtMB(n) { return (n / 1048576).toFixed(1) + ' MB'; }
+function queueFiles(files) {
+  for (const f of files) {
+    if (f.size > 100 * 1024 * 1024) { toast(f.name + ': maior que 100 MB', 1); continue; }
+    pvQueue.push({ f, st: 'pronto', pct: 0 });
+  }
+  $('#pvFile').value = '';
+  renderQueue();
 }
+function renderQueue() {
+  $('#pvQueue').innerHTML = pvQueue.map((it, i) => `<div class="pvq">
+    <span class="pvqn">${esc(it.f.name)} <span class="sub">(${fmtMB(it.f.size)})</span></span>
+    <span class="pvqbar"><i style="width:${it.pct}%;${it.st === 'erro' ? 'background:#ff5d6c' : ''}"></i></span>
+    <span class="pvqs">${it.st === 'pronto' ? `<a href="#" onclick="pvQueue.splice(${i},1);renderQueue();return false">tirar</a>` : esc(it.st)}</span>
+  </div>`).join('');
+}
+function uploadOne(it) {
+  return new Promise((resolve) => {
+    const p = new URLSearchParams({ nome: it.f.name, legenda: $('#pvLegenda').value, quando: $('#pvQuando').value, unica: $('#pvOnce').checked ? 'true' : 'false' });
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/agent/previas' + q() + '&' + p.toString());
+    x.setRequestHeader('content-type', 'application/octet-stream');
+    x.upload.onprogress = (e) => { if (e.lengthComputable) { it.pct = Math.round(e.loaded / e.total * 95); renderQueue(); } };
+    x.onload = () => {
+      let d = {}; try { d = JSON.parse(x.responseText); } catch {}
+      if (x.status === 200) { it.st = 'enviada ✅'; it.pct = 100; } else { it.st = 'erro: ' + (d.error || x.status); it.pct = 100; }
+      renderQueue(); resolve();
+    };
+    x.onerror = () => { it.st = 'erro de conexão'; it.pct = 100; renderQueue(); resolve(); };
+    it.st = 'enviando…'; renderQueue();
+    x.send(it.f);
+  });
+}
+async function uploadPreviews() {
+  const todo = pvQueue.filter((it) => it.st === 'pronto' || it.st.startsWith('erro'));
+  if (!todo.length) return toast('Escolha ou arraste os arquivos primeiro', 1);
+  const b = $('#pvBtn'); b.disabled = true; b.textContent = 'Enviando…';
+  for (const it of todo) { it.st = 'pronto'; it.pct = 0; await uploadOne(it); }
+  const ok = todo.filter((it) => it.st.startsWith('enviada')).length;
+  toast(ok === todo.length ? `${ok} prévia(s) adicionada(s) ✅` : `${ok} de ${todo.length} enviadas`, ok !== todo.length);
+  pvQueue = pvQueue.filter((it) => !it.st.startsWith('enviada'));
+  if (!pvQueue.length) { $('#pvLegenda').value = ''; $('#pvQuando').value = ''; }
+  renderQueue();
+  b.disabled = false; b.textContent = 'Enviar prévias';
+  await loadAgent(false); renderPreviews();
+}
+(function pvDnD() {
+  const d = document.getElementById('pvDrop'); if (!d) return;
+  ['dragenter', 'dragover'].forEach((ev) => d.addEventListener(ev, (e) => { e.preventDefault(); d.classList.add('on'); }));
+  ['dragleave', 'drop'].forEach((ev) => d.addEventListener(ev, (e) => { e.preventDefault(); d.classList.remove('on'); }));
+  d.addEventListener('drop', (e) => queueFiles(e.dataTransfer.files));
+})();
 async function previewUpdate(id, patch) { try { await api('/api/agent/previas/update' + q(), { id, ...patch }); toast('Prévia atualizada ✅'); } catch (e) { toast(e.message, 1); } }
 async function previewRemove(id) {
   if (!confirm('Remover esta prévia? Ela deixa de ser enviada (o arquivo fica guardado em previas/removidas).')) return;

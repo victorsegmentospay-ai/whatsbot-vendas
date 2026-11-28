@@ -11,11 +11,10 @@ import { orders } from './store.js';
 import { loadLearning, saveLearning } from './learn.js';
 import { list, getAgent, createAgent, removeAgent, deliverOrder } from './agents.js';
 import { scheduler } from './aiqueue.js';
-import { loadPreviews, addPreview, updatePreview, removePreview, previewFile } from './previews.js';
+import { loadPreviews, addPreviewFromStream, updatePreview, removePreview, previewFile } from './previews.js';
 
 const ADMIN_HTML = path.resolve('public', 'admin.html');
 const MAX_BODY = 1024 * 1024;
-const MAX_UPLOAD = 24 * 1024 * 1024; // base64 de até 16 MB
 
 function readBody(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
@@ -202,8 +201,10 @@ export function startServer({ net }) {
       }
       if (route === 'POST /api/agent/previas') {
         const a = need();
-        const item = addPreview(a.dir, await readJson(req, MAX_UPLOAD));
-        return send(res, 200, { ok: true, id: item.id });
+        const sp = url.searchParams;
+        const item = await addPreviewFromStream(a.dir, req, { nome: sp.get('nome') || '', legenda: sp.get('legenda') || '', quando: sp.get('quando') || '', unica: sp.get('unica') !== 'false' });
+        a.log?.(`🖼️  Nova prévia ${item.id} (${item.tipo === 'video' ? 'vídeo' : 'foto'}, ${(item.bytes / 1048576).toFixed(1)} MB)`);
+        return send(res, 200, { ok: true, id: item.id, tipo: item.tipo });
       }
       if (route === 'POST /api/agent/previas/update') {
         const a = need();
@@ -266,6 +267,7 @@ export function startServer({ net }) {
   });
 
   const host = setting('HOST', '127.0.0.1');
+  server.requestTimeout = 15 * 60 * 1000; // uploads grandes de prévias
   server.listen(config.port, host, () => {
     console.log(`🖥️  Painel: http://localhost:${config.port}${config.adminPassword ? '' : '  (sem senha: defina ADMIN_PASSWORD no .env)'}`);
   });
