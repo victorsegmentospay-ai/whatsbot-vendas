@@ -64,7 +64,7 @@ export function createStore(dir) {
     listChats() {
       return Object.entries(f.data.chats)
         .map(([jid, c]) => ({ jid, name: c.name, phone: c.phone, status: c.status, age: c.age, paused: c.pausedUntil > Date.now(),
-          lastAt: c.lastAt || c.createdAt, learned: Boolean(c.learnedAt), last: c.history[c.history.length - 1]?.content?.slice(0, 120) || '' }))
+          lastAt: c.lastAt || c.createdAt, learned: Boolean(c.learnedAt), fase: c.fase || null, interesse: c.interesse ?? null, offers: c.offers || 0, gostos: c.gostos || [], last: c.history[c.history.length - 1]?.content?.slice(0, 120) || '' }))
         .sort((a, b) => b.lastAt - a.lastAt);
     },
     getHistory: (jid) => f.data.chats[jid]?.history || [],

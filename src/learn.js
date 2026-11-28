@@ -45,7 +45,8 @@ Responda SOMENTE com JSON neste formato:
 
 export async function analyzeConversation(dir, chat, outcome) {
   const result = outcome === 'venda' ? 'VENDEU (pagamento confirmado)' : 'NÃO VENDEU (cliente parou de responder ou desistiu)';
-  const { text } = await complete(ANALYST, [{ role: 'user', content: `RESULTADO: ${result}\n\nCONVERSA:\n${transcript(chat.history)}` }], { maxTokens: 700, json: true, priority: PRIORITY.learning });
+  const meta = `Ofertas feitas: ${chat.offers || 0}. Última fase lida: ${chat.fase || '?'}, interesse ${chat.interesse ?? '?'}/10. Gostos revelados: ${(chat.gostos || []).join(', ') || '—'}.`;
+  const { text } = await complete(ANALYST, [{ role: 'user', content: `RESULTADO: ${result}\n${meta}\n\nCONVERSA:\n${transcript(chat.history)}` }], { maxTokens: 700, json: true, priority: PRIORITY.learning });
   const j = parseJson(text);
   const arr = (v) => (Array.isArray(v) ? v.map(String).map((s) => s.slice(0, 240)).slice(0, 6) : []);
   const insight = {

@@ -147,6 +147,28 @@ export class Agent {
     try { await this.send(`${n}@s.whatsapp.net`, `[${this.name}] ${text}`); } catch (e) { this.log('⚠️  Falha ao alertar o dono:', e.message); }
   }
 
+  /** Leitura de vendas acumulada da conversa (fase, interesse, ofertas, gostos). */
+  salesState(chat) {
+    return {
+      fase: chat.fase || 'conexao', interesse: chat.interesse ?? null, msgsLead: chat.msgCount || 0,
+      ofertas: chat.offers || 0, ultimaOfertaHa: chat.lastOfferMsg != null ? (chat.msgCount || 0) - chat.lastOfferMsg : null,
+      gostos: (chat.gostos || []).join(', '),
+    };
+  }
+
+  updateSalesState(jid, r) {
+    const chat = this.store.getChat(jid);
+    const patch = {};
+    if (r.fase) patch.fase = r.fase;
+    if (r.interesse != null) patch.interesse = r.interesse;
+    if (r.offered || r.checkout) { patch.offers = (chat.offers || 0) + 1; patch.lastOfferMsg = chat.msgCount || 0; }
+    if (r.gosto) {
+      const g = (chat.gostos || []).filter((x) => x.toLowerCase() !== r.gosto.toLowerCase());
+      patch.gostos = [...g, r.gosto].slice(-8);
+    }
+    if (Object.keys(patch).length) this.store.updateChat(jid, patch, false);
+  }
+
   label(chat, jid) { return `${chat.name || 'Sem nome'} (${chat.phone || jid})`; }
 
   // ---------- idade ----------
@@ -277,7 +299,7 @@ export class Agent {
       let r;
       // Se o lead mandar mais mensagens enquanto a IA pensa, junta e pensa de novo (no máximo 2x).
       for (let round = 0; round < 3; round++) {
-        r = await generateReply(this.context(), this.store.getChat(jid).history, chat.name);
+        r = await generateReply(this.context(), this.store.getChat(jid).history, chat.name, this.salesState(this.store.getChat(jid)));
         const more = this.buffers.get(jid);
         if (!more || round === 2) break;
         clearTimeout(more.timer);
@@ -289,7 +311,8 @@ export class Agent {
 
       for (let i = 0; i < r.parts.length; i++) await this.typeAndSend(jid, r.parts[i], i === 0);
       if (r.parts.length) this.store.pushHistory(jid, 'assistant', r.parts.join('\n\n'), this.cfg.historyLimit);
-      this.log(`🤖 [${r.provider}] respondeu ${this.label(chat, jid)}${retry ? ` (tentativa ${retry + 1})` : ''}`);
+      this.updateSalesState(jid, r);
+      this.log(`🤖 [${r.provider}] ${r.fase ? `(${r.fase} ${r.interesse ?? '?'}/10${r.offered ? ', ofertou' : ''}) ` : ''}respondeu ${this.label(chat, jid)}${retry ? ` (tentativa ${retry + 1})` : ''}`);
 
       if (r.minor) {
         this.store.updateChat(jid, { age: 'bloqueado', pausedUntil: Date.now() + FOREVER, status: 'bloqueado' });

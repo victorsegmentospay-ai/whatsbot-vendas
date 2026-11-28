@@ -533,10 +533,13 @@ async function learnNow() {
 }
 
 // ---------- conversas ----------
+const FASES = { conexao: 'Conexão', desejo: 'Desejo', oferta: 'Oferta', fechamento: 'Fechamento' };
+const heat = (n) => n == null ? '·' : n >= 8 ? '🔥' : n >= 5 ? '😏' : '🙂';
 function renderChats() {
   $('#chatList').innerHTML = AG.chats.length ? AG.chats.map((c) => `
     <div class="citem ${c.jid === currentChat ? 'on' : ''}" onclick="openChat('${esc(c.jid)}')">
       <div class="row" style="justify-content:space-between"><b>${esc(c.name || c.phone || 'Sem nome')}</b><span class="pill ${esc(c.status)}">${esc(c.status)}</span></div>
+      ${c.fase ? `<small>${heat(c.interesse)} ${esc(FASES[c.fase] || c.fase)} · interesse ${c.interesse ?? '?'}/10${c.offers ? ` · ${c.offers} oferta(s)` : ''}</small>` : ''}
       <small>${c.paused ? '⏸️ ' : ''}${c.age === 'bloqueado' ? '⛔ ' : ''}${c.learned ? '🧠 ' : ''}${esc(c.last)}</small>
       <small>${dt(c.lastAt)}</small>
     </div>`).join('') : '<div class="empty">Nenhuma conversa ainda.</div>';
@@ -544,7 +547,7 @@ function renderChats() {
 async function openChat(jid) {
   currentChat = jid; renderChats();
   const c = AG.chats.find((x) => x.jid === jid) || {};
-  $('#chatTitle').textContent = (c.name || 'Sem nome') + (c.phone ? ' · ' + c.phone : '');
+  $('#chatTitle').textContent = (c.name || 'Sem nome') + (c.phone ? ' · ' + c.phone : '') + (c.gostos?.length ? '  ·  gosta de: ' + c.gostos.join(', ') : '');
   $('#chatActions').innerHTML = c.paused ? `<button class="btn sm" onclick="chatAction('resume')">▶️ Reativar bot</button>` : `<button class="btn ghost sm" onclick="chatAction('pause')">⏸️ Pausar bot</button>`;
   const { history } = await api('/api/agent/chat' + q() + '&jid=' + encodeURIComponent(jid));
   $('#chatMsgs').innerHTML = history.map((m) => `<div class="b ${m.role}">${esc(m.content)}</div>`).join('') || '<div class="empty">Sem mensagens.</div>';
@@ -568,6 +571,7 @@ async function markPaid(ref) {
 }
 
 // ---------- simulador ----------
+let simState = null;
 function simRender(extra) {
   $('#simMsgs').innerHTML = simHistory.filter((m) => !m.hidden).map((m) => `<div class="b ${m.role}">${esc(m.content)}</div>`).join('') + (extra || '');
   $('#simMsgs').scrollTop = 1e9;
@@ -584,13 +588,20 @@ async function sim() {
       const prev = hist[hist.length - 1];
       if (prev.role === role) prev.content += '\n\n' + content; else hist.push({ role, content });
     }
-    const r = await api('/api/agent/simular' + q(), { history: hist });
+    const msgsLead = hist.filter((m) => m.role === 'user').length - 1;
+    const r = await api('/api/agent/simular' + q(), { history: hist, state: simState ? { ...simState, msgsLead, gostos: (simState.gostos || []).join(', ') } : { fase: 'conexao', msgsLead } });
     for (const p of r.parts) simHistory.push({ role: 'assistant', content: p });
-    const tags = [r.status && 'status: ' + r.status, r.checkout && '🧾 geraria o pagamento do plano "' + r.checkout + '"', r.human && '🙋 chamaria você', r.minor && '⛔ bloquearia (menor)', 'IA: ' + r.provider].filter(Boolean).join(' · ');
+    simState = simState || { ofertas: 0, gostos: [] };
+    if (r.fase) simState.fase = r.fase;
+    if (r.interesse != null) simState.interesse = r.interesse;
+    if (r.offered || r.checkout) { simState.ofertas += 1; simState.lastOffer = msgsLead; }
+    if (simState.lastOffer != null) simState.ultimaOfertaHa = msgsLead - simState.lastOffer;
+    if (r.gosto && !simState.gostos.includes(r.gosto)) simState.gostos.push(r.gosto);
+    const tags = [r.fase && `${heat(r.interesse)} ${FASES[r.fase] || r.fase} ${r.interesse ?? '?'}/10`, r.offered && '💎 ofereceu', r.gosto && '❤️ gosta de: ' + r.gosto, r.status && 'status: ' + r.status, r.checkout && '🧾 geraria o pagamento do plano "' + r.checkout + '"', r.human && '🙋 chamaria você', r.minor && '⛔ bloquearia (menor)', 'IA: ' + r.provider].filter(Boolean).join(' · ');
     simRender(`<div class="b sys">${esc(tags)}</div>`);
   } catch (e) { simRender(); toast(e.message, 1); }
 }
-function simReset() { simHistory = []; simRender(); }
+function simReset() { simHistory = []; simState = null; simRender(); }
 
 refresh(true);
 setInterval(async () => {

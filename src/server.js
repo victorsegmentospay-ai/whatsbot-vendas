@@ -211,9 +211,9 @@ export function startServer({ net }) {
       if (route === 'POST /api/agent/chat/resume') { const a = need(); const { jid } = await readJson(req); a.store.resume(jid); return send(res, 200, { ok: true }); }
       if (route === 'POST /api/agent/simular') {
         const a = need();
-        const { history } = await readJson(req);
+        const { history, state } = await readJson(req);
         if (!Array.isArray(history) || !history.length) throw new Error('Histórico vazio');
-        return send(res, 200, await generateReply(a.context(), history.slice(-40), 'Cliente Teste'));
+        return send(res, 200, await generateReply(a.context(), history.slice(-40), 'Cliente Teste', state || null));
       }
       if (route === 'POST /api/agent/learning') {
         const a = need();

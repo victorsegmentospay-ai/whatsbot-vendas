@@ -93,9 +93,12 @@ class Scheduler {
 
   async start(job, provider) {
     this.running += 1;
-    this.prune(provider, Date.now()).push({ t: Date.now(), tokens: job.est });
+    const entry = { t: Date.now(), tokens: job.est };
+    this.prune(provider, Date.now()).push(entry);
     try {
       const out = await job.task(provider);
+      // corrige a reserva com o consumo real informado pela IA
+      if (out && Number(out._tokens) > 0) entry.tokens = Number(out._tokens);
       this.stats.concluidas += 1;
       this.stats.maiorEsperaMs = Math.max(this.stats.maiorEsperaMs, Date.now() - job.created);
       job.resolve(out);

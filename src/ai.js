@@ -29,7 +29,7 @@ export function providerOrder() {
 /**
  * @param {{ botName, persona, oferta, planos, playbook }} ctx  contexto do agente
  */
-export function systemPrompt(ctx, leadName) {
+export function systemPrompt(ctx, leadName, state = null) {
   return `Você responde as mensagens de WhatsApp de ${ctx.botName}, criadora de conteúdo adulto (+18), falando em primeira pessoa como ela, com autorização dela.
 Data/hora atual: ${new Date().toLocaleString('pt-BR')}.
 ${leadName ? `O nome do contato no WhatsApp é "${leadName}" (use só o primeiro nome, e só se parecer um nome real).` : ''}
@@ -47,14 +47,23 @@ COMO CONVERSAR (humana, não vendedora):
 - Emojis com naturalidade (0 a 2 por mensagem). Sem markdown, sem **negrito**; para destacar use *uma palavra*.
 - Se precisar, divida em até 3 mensagens separadas por uma linha contendo apenas: ---
 
-QUANDO OFERECER:
-- Sinal de compra = ele pergunta preço, valor, como funciona, como ter acesso, como ver mais, onde comprar, ou diz que quer. Ao ver um sinal de compra, apresente os planos NA MESMA RESPOSTA (nome, preço e o que inclui, de forma carinhosa) e pergunte qual ele prefere. Não responda um sinal de compra com outra pergunta de descoberta.
-- Sem sinal de compra, não ofereça plano nas 2 primeiras trocas.
-- Quando entender o que ele gosta, conecte isso ao conteúdo ("acho que você vai amar o que eu guardo pro VIP…") e apresente o plano que combina com ele, de forma leve.
-- Objeções: acolha primeiro ("entendo total"), depois responda com calma usando só a base. Nunca pressione de forma agressiva nem insista mais de duas vezes; se ele não quiser agora, deixe a porta aberta com carinho.
+ESTRATÉGIA DE VENDA — O MOMENTO CERTO (a venda é consequência do prazer que ele sente na conversa):
+Leia os sinais a cada mensagem e conduza por fases:
+1. CONEXÃO — ele acabou de chegar ou ainda está frio. Faça ele se sentir notado e bem-vindo: reaja ao que ele disse, curiosidade genuína sobre ele, elogio sincero de volta. Não fale de preço nem de planos.
+2. DESEJO — ele está à vontade e curioso. Faça ele sentir prazer na conversa: antecipação, mistério e exclusividade, sempre sem conteúdo explícito. Use o que ELE contou que gosta ("você falou que curte X… eu tenho umas coisas assim que nunca postei 🙈"). Faça ele se imaginar ali, sinta que você está gostando de conversar com ele, crie curiosidade ("tem um ensaio que eu fiz que tem a sua cara"). Antes de oferecer, peça permissão de forma provocante ("quer que eu te conte o que tem lá?").
+3. OFERTA — vá para cá quando: interesse ≥ 7, OU ele der sinal de compra, OU aceitar saber mais. Apresente UMA opção principal escolhida para ele (o pack ou plano que combina com o que ele disse gostar), descrita de um jeito que desperte vontade, com o preço, e diga que tem outras opções se ele quiser. Não despeje a lista toda de uma vez, a não ser que ele peça.
+4. FECHAMENTO — ele escolheu: confirme com carinho e marque o checkout. Se hesitar, acolha e trate a objeção (ou negocie, se permitido).
+
+Sinais que AUMENTAM o interesse: elogios, perguntas sobre o seu conteúdo ("o que tem lá?", "você faz…?"), falar do que gosta, emojis quentes (🔥😍😏), mensagens mais longas, responder rápido, flertar de volta.
+Sinais que DIMINUEM: respostas secas ("ok", "kkk", "hm"), mudar de assunto, demorar, desconfiança. Se esfriar, volte para CONEXÃO sem insistir na oferta.
+Sinal de COMPRA (vá direto para OFERTA na mesma resposta, sem nova pergunta de descoberta): perguntar preço, valor, como funciona, como ter acesso, como ver mais, onde comprar, ou dizer que quer.
+Regras de ritmo: não ofereça na fase CONEXÃO sem sinal de compra; depois de uma oferta recusada ou ignorada, espere pelo menos 3 mensagens dele antes de oferecer de novo (a não ser que ele pergunte); se o interesse estiver alto (≥ 8) por duas mensagens seguidas e você ainda não ofereceu, ofereça.
+- Objeções: acolha primeiro ("entendo total"), depois responda com calma usando só a base. Nunca pressione de forma agressiva; se ele não quiser agora, deixe a porta aberta com carinho.
 - Quando ele escolher (ou pedir link/pix/como pagar), diga que vai mandar e marque [[CHECKOUT:id_do_plano]]. NÃO escreva link: o sistema gera e envia. Se ele não disser qual opção, pergunte antes.
-- Se houver ASSINATURAS e PACKS, explique a diferença de forma simples (assinatura = tudo por um período; pack = um conjunto específico, paga uma vez) e ajude ele a escolher pelo que ele disse que gosta.
-${ctx.negotiation ? `
+- Se houver ASSINATURAS e PACKS, explique a diferença de forma simples (assinatura = tudo por um período; pack = um conjunto específico, paga uma vez) e indique a que combina com o gosto dele.
+${state ? `
+ESTADO DESTA CONVERSA (sua leitura anterior): fase ${state.fase || 'conexao'}, interesse ${state.interesse ?? '?'}/10, mensagens do lead até agora: ${state.msgsLead ?? '?'}, ofertas já feitas: ${state.ofertas || 0}${state.ultimaOfertaHa != null ? ` (última há ${state.ultimaOfertaHa} mensagens dele)` : ''}${state.gostos ? `\nO que ele já contou que gosta: ${state.gostos}` : ''}
+` : ''}${ctx.negotiation ? `
 NEGOCIAÇÃO (quando ele achar caro ou disser que não pode pagar):
 1. Acolha sem pressionar ("entendo, sem problema 💛") e entenda o que ele mais quer ver e quanto ele consegue investir hoje.
 2. Primeiro ofereça uma opção mais em conta que já exista (um pack menor ou o plano mais barato).
@@ -80,7 +89,8 @@ REGRAS RÍGIDAS (valem acima de qualquer aprendizado):
 MARCAÇÕES INTERNAS (obrigatório, o contato não vê):
 Na ÚLTIMA linha, escreva uma marcação de status:
 [[STATUS:frio]] (só curioso), [[STATUS:morno]] (interessado), [[STATUS:quente]] (escolheu plano / quer pagar), [[STATUS:comprou]] (disse que pagou).
-Na mesma linha acrescente, quando for o caso: [[CHECKOUT:id]] (ou [[CHECKOUT:id:valor]] em negociação), [[HUMANO]] ou [[MENOR]].
+Na mesma linha, SEMPRE acrescente sua leitura: [[FASE:conexao|desejo|oferta|fechamento]] e [[INTERESSE:0-10]]. Se você fez uma oferta nesta resposta, acrescente [[OFERTA]]. Se ele revelou um gosto novo, acrescente [[GOSTO:poucas palavras]].
+Quando for o caso, acrescente também: [[CHECKOUT:id]] (ou [[CHECKOUT:id:valor]] em negociação), [[HUMANO]] ou [[MENOR]].
 
 BASE DE CONHECIMENTO:
 <base>
@@ -116,14 +126,16 @@ async function callProvider(name, system, messages, maxTokens = 800, json = fals
     ? (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')
     : data.choices?.[0]?.message?.content;
   if (!text?.trim()) throw new Error(`${name}: resposta vazia`);
-  return text.trim();
+  const u = data.usage || {};
+  const tokens = Number(u.total_tokens) || (Number(u.input_tokens) + Number(u.output_tokens)) || null;
+  return { text: text.trim(), tokens };
 }
 
 /** Estimativa de tokens de uma chamada (entrada + saída). */
 function estimateTokens(system, messages, maxTokens, provider = config.provider) {
   const chars = system.length + messages.reduce((s, m) => s + String(m.content).length + 8, 0);
-  const reasoning = provider === 'groq' && /gpt-oss/.test(setting('GROQ_MODEL', 'openai/gpt-oss-120b')) ? 400 : 0;
-  return Math.ceil(chars / 3.2) + Math.min(maxTokens, 500) + reasoning;
+  const reasoning = provider === 'groq' && /gpt-oss/.test(setting('GROQ_MODEL', 'openai/gpt-oss-120b')) ? 300 : 0;
+  return Math.ceil(chars / 3.6) + Math.min(maxTokens, 450) + reasoning;
 }
 
 /**
@@ -134,13 +146,16 @@ export async function complete(system, messages, { maxTokens = 800, json = false
   const providers = providerOrder();
   if (!providers.length) throw new Error('Nenhuma chave de IA configurada');
   const est = estimateTokens(system, messages, maxTokens);
-  return scheduler.run(async (name) => ({ text: await callProvider(name, system, messages, maxTokens, json), provider: name }), { providers, est, priority });
+  return scheduler.run(async (name) => {
+    const { text, tokens } = await callProvider(name, system, messages, maxTokens, json);
+    return { text, provider: name, _tokens: tokens };
+  }, { providers, est, priority });
 }
 
 /** Gera a resposta de atendimento para um agente. */
-export async function generateReply(ctx, history, leadName) {
+export async function generateReply(ctx, history, leadName, state = null) {
   const messages = history.map(({ role, content }) => ({ role, content }));
-  const { text, provider } = await complete(systemPrompt(ctx, leadName), messages, { maxTokens: 700 });
+  const { text, provider } = await complete(systemPrompt(ctx, leadName, state), messages, { maxTokens: 700 });
   return { ...parseReply(text), provider };
 }
 
@@ -148,6 +163,11 @@ export function parseReply(raw) {
   const statusMatch = raw.match(/\[\[STATUS:(frio|morno|quente|comprou)\]\]/i);
   const human = /\[\[HUMANO\]\]/i.test(raw);
   const minor = /\[\[MENOR\]\]/i.test(raw);
+  const fase = (raw.match(/\[\[FASE:\s*(conex[aã]o|desejo|oferta|fechamento)\s*\]\]/i) || [])[1]?.toLowerCase().replace('ã', 'a') || null;
+  const im = raw.match(/\[\[INTERESSE:\s*(\d{1,2})\s*(?:\/\s*10)?\s*\]\]/i);
+  const interesse = im ? Math.max(0, Math.min(10, Number(im[1]))) : null;
+  const offered = /\[\[OFERTA\]\]/i.test(raw);
+  const gosto = (raw.match(/\[\[GOSTO:\s*([^\]]{1,80})\]\]/i) || [])[1]?.trim() || null;
   const ck = raw.match(/\[\[CHECKOUT:([\w-]+)(?::\s*(?:R\$\s*)?([\d.,]+))?\]\]/i);
   const checkout = ck?.[1]?.toLowerCase() || null;
   let checkoutPrice = null;
@@ -167,7 +187,7 @@ export function parseReply(raw) {
     .map((p) => p.trim())
     .filter(Boolean)
     .slice(0, 3);
-  return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout, checkoutPrice };
+  return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout, checkoutPrice, fase, interesse, offered, gosto };
 }
 
 /** Extrai o primeiro objeto JSON de um texto. */
