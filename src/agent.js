@@ -21,7 +21,7 @@ import { getPlan, brl, plansForPrompt, minPrice } from './plans.js';
 import { createCharge, newRef, validDocument, looksLikeDocument } from './payments.js';
 import { createStore, orders } from './store.js';
 import { loadLearning, learningCycle } from './learn.js';
-import { previewsForPrompt, previewFile } from './previews.js';
+import { previewsForPrompt, previewFile, loadPreviews } from './previews.js';
 
 const logger = pino({ level: 'silent' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -165,11 +165,28 @@ export class Agent {
     };
   }
 
+  /** Prévia para quando o lead pede: a padrão escolhida no painel; se já foi, a próxima não enviada. */
+  previewFor(chat) {
+    const sent = chat.previews || [];
+    if (sent.length >= this.cfg.previewLimit) return null;
+    const list = loadPreviews(this.dir);
+    const def = this.cfg.previewDefault;
+    if (def && !sent.includes(def) && list.some((p) => p.id === def)) return def;
+    return list.find((p) => !sent.includes(p.id))?.id || null;
+  }
+
   /** Envia uma prévia (foto/vídeo) para o lead, respeitando limite e envio único. */
   async sendPreview(jid, id) {
     const chat = this.store.getChat(jid);
     const sent = chat.previews || [];
-    if (chat.age !== 'ok') { this.log(`🔞 Prévia bloqueada: ${this.label(chat, jid)} ainda não confirmou 18+`); return false; }
+    if (chat.age === 'bloqueado') return false;
+    if (chat.age !== 'ok') {
+      // pergunta a idade e envia a prévia assim que ele confirmar
+      this.store.updateChat(jid, { age: 'perguntado', pendingAgePreview: id }, false);
+      await this.typeAndSend(jid, 'Antes de eu te mostrar, só confirma pra mim: você tem 18 anos ou mais? Responde *SIM* ou *NÃO* 🙂', false);
+      this.log(`🔞 Prévia aguardando ${this.label(chat, jid)} confirmar 18+`);
+      return false;
+    }
     if (sent.includes(id) || sent.length >= this.cfg.previewLimit) return false;
     const p = previewFile(this.dir, id);
     if (!p) { this.log(`⚠️  IA pediu prévia inexistente: ${id}`); return false; }
@@ -223,6 +240,15 @@ export class Agent {
       }
       if (YES.test(text)) {
         this.store.updateChat(jid, { age: 'ok' });
+        if (chat.pendingAgePreview) {
+          const pid = chat.pendingAgePreview;
+          this.store.updateChat(jid, { pendingAgePreview: null }, false);
+          this.store.pushHistory(jid, 'user', '(confirmei que tenho 18 anos ou mais)', this.cfg.historyLimit);
+          await this.typeAndSend(jid, 'Então toma, só pra você 🙈', false);
+          this.store.pushHistory(jid, 'assistant', 'Então toma, só pra você 🙈', this.cfg.historyLimit);
+          await this.sendPreview(jid, pid);
+          return false;
+        }
         if (chat.pendingAgePlan) {
           const { id, price } = chat.pendingAgePlan;
           this.store.updateChat(jid, { pendingAgePlan: null }, false);
@@ -387,6 +413,7 @@ export class Agent {
         this.store.updateChat(jid, { age: 'ok' }, false);
         this.log(`✅ ${this.label(chat, jid)} confirmou 18+ na conversa`);
       }
+      if (r.signal === 'pediu_previa') r.preview = this.previewFor(this.store.getChat(jid)) || r.preview;
       if (r.preview) {
         try { await this.sendPreview(jid, r.preview); } catch (e) { this.log('⚠️  Falha ao enviar prévia:', e.message); }
       }

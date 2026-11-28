@@ -10,6 +10,11 @@ const ACCEPT = /^\s*(sim|siim+|s+|quero|quero sim|claro|manda|conta|me conta|bor
 const HOT = /(🔥|😍|😏|🥵|😈|🤤|❤️|😘|💋|\bsexy\b|gostos[ao]|delicia|maravilhos[ao]|linda|perfeita|curto|adoro|amo|gosto muito|tesao|safad|provocante|quero muito|imagina)/g;
 // mensagens explícitas/picantes do lead (sinal forte de desejo)
 const EXPLICIT = /(\b(pau|pica|rola|piroca|pirocao|cacete|buceta|bct|xoxota|xereca|xana|ppk|peit\w*|bund\w*|rabo|rabinho|cu|cuzinho|bucet\w*|nu|nua|nuas?|nuinha|nudes?|pelad\w*|foder|fode|fude|fod\w*|transar|transa|trepar|mamar|mamada|chupar|chupa|chupada|goza\w*|gozei|punhet\w*|siririca|excitad\w*|tesud\w*|tesao|teso|meter|metendo|sentar|sentada|sentadinha|cavalgar|safadeza|putaria|putinha|gostosa demais)\b|sem roupa|te comer|comer voce|de quatro|me deixou duro|to duro|fiquei duro)/;
+// lead pedindo prévia/amostra
+const ASK_PREVIEW = /(previa|amostra|degustacao|palhinha|gostinho|deixa eu ver|me mostra|mostra (ai|pra mim|um pouco)|ver (antes|primeiro|um pouco)|(manda|mostra|envia|tem|me da|quero|queria|pode mandar)( (uma|um|alguma|algum|umas|uns|so|mais|outra|outro|sua|seu)){0,2} (fotos?|fotinhas?|videos?|videozinhos?|previas?|amostras?))/;
+// enrolação / recusa depois da oferta
+const STALL = /(vou pensar|vou ver|depois (eu )?(vejo|compro|falo|te falo|te chamo)|mais tarde|outro dia|amanha|semana que vem|quando (der|sobrar|receber|cair o salario)|agora nao|agr nao|to sem (grana|dinheiro)|sem (grana|dinheiro)|nao tenho (grana|dinheiro)|ta caro|muito caro|caro demais|carinho demais|nao sei|sei la|talvez)/;
+const NO = /^\s*(nao|n|nn|nao quero|nao obrigado|nao vlw|dispenso|nem|nao rola|to fora|passo)\b/;
 const COLD = /^\s*(ok|okay|blz|beleza|hm+|hum+|ah|aff|kk+|haha+|rs+|nada|sei la|talvez|depois|vou ver)\s*[.!?]*\s*$/;
 
 /**
@@ -29,6 +34,20 @@ export function readSignals(history, state = {}) {
   const gostos = state.gostos ? ` (ele já disse que gosta de: ${state.gostos})` : '';
   const recentOffer = state.ultimaOfertaHa != null && state.ultimaOfertaHa < 3;
 
+  const ofertas = state.ofertas || 0;
+  const MAX_OFERTAS = 3;
+  if (ASK_PREVIEW.test(u) && !BUY.test(u.replace(ASK_PREVIEW, ''))) {
+    if (state.podePrevia) {
+      return {
+        signal: 'pediu_previa', floor: 8,
+        directive: 'ELE PEDIU UMA PRÉVIA e o sistema vai enviar a prévia logo depois da sua mensagem. Responda curtinho (1 ou 2 frases), com malícia, avisando que vai mandar uma coisinha só pra ele (ex.: "vou te mandar uma coisinha… mas só pra você, hein 🙈"). NÃO use [[PREVIA]], não faça oferta e não faça pergunta agora.',
+      };
+    }
+    return {
+      signal: 'compra', floor: 8,
+      directive: `ELE PEDIU MAIS PRÉVIA, mas prévia é só uma. Diga com malícia e firmeza que o resto você só mostra para quem entra no seu cantinho, desperte vontade em uma frase${gostos}, apresente a opção ideal com o preço e pergunte direto: "fecha comigo agora?". Marque [[OFERTA]]. Não mande nem prometa outra prévia.`,
+    };
+  }
   if (BUY.test(u)) {
     return {
       signal: 'compra', floor: 9,
@@ -39,6 +58,33 @@ export function readSignals(history, state = {}) {
     return {
       signal: 'aceitou', floor: 8,
       directive: `ELE ACEITOU saber mais. Entregue agora: descreva com sensualidade e sem conteúdo explícito o que você guardou para ele${gostos} (2 frases que façam ele imaginar e sentir vontade)${state.podePrevia ? '; se houver uma prévia que combine com ele, envie-a com [[PREVIA:id]] e deixe a oferta para a próxima mensagem' : '; em seguida, apresente a opção ideal para ele com o preço e pergunte se ele quer. Marque [[OFERTA]]'}. Não faça outra pergunta de descoberta.`,
+    };
+  }
+  // Depois da oferta: levar o lead a decidir (sim ou não), sem enrolar.
+  if (ofertas >= 1 && !BUY.test(u) && (STALL.test(u) || NO.test(u) || COLD.test(u) || (state.ultimaOfertaHa != null && state.ultimaOfertaHa >= 1))) {
+    if (ofertas >= MAX_OFERTAS) {
+      return {
+        signal: 'encerrar', floor: null,
+        directive: 'VOCÊ JÁ OFERECEU O SUFICIENTE e ele não decidiu. Não ofereça mais nada e não mande prévia. Responda em uma frase, com carinho e sem drama, que quando ele quiser é só te chamar. Marque [[STATUS:frio]].',
+      };
+    }
+    const preco = /(caro|grana|dinheiro|salario|sobrar|receber)/.test(u);
+    if (NO.test(u) && !preco) {
+      return {
+        signal: 'decisao', floor: null,
+        directive: `ELE DISSE NÃO. Faça UMA última tentativa curta e firme: ofereça a opção mais barata (diferente da que você já ofereceu, se houver) com o preço e pergunte se essa ele pega agora. Marque [[OFERTA]]. Se ele recusar de novo, não insista.`,
+      };
+    }
+    return {
+      signal: 'decisao', floor: null,
+      directive: `ELE AINDA NÃO DECIDIU. Seja decidida e direta, sem enrolar: responda o que ele disse em uma frase${preco ? ' e trate o preço (ofereça a opção mais em conta ou negocie conforme as regras de NEGOCIAÇÃO)' : ''}, lembre em poucas palavras o que ele vai ter${gostos} e peça a decisão agora com uma pergunta de sim ou não (ex.: "e aí, fecha comigo? te mando o Pix agora"). Marque [[OFERTA]]. Não faça pergunta de descoberta, não mande prévia, não invente promoção, prazo ou escassez.`,
+    };
+  }
+  // Prévia já enviada e ainda sem oferta: fechamento direto.
+  if ((state.previasEnviadas || 0) >= 1 && ofertas === 0) {
+    return {
+      signal: 'fechar', floor: 8,
+      directive: `ELE JÁ VIU A PRÉVIA. Agora é fechamento direto: reaja ao que ele disse em uma frase com malícia, diga que no seu cantinho tem muito mais daquilo${gostos}, apresente a opção ideal com o preço e pergunte direto se pode mandar o Pix. Marque [[OFERTA]]. Não mande outra prévia.`,
     };
   }
   if (EXPLICIT.test(u)) {

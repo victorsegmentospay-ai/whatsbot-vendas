@@ -174,7 +174,7 @@
 
     <!-- PRÉVIAS -->
     <section class="sec" id="s-previas">
-      <h1>Prévias</h1><p class="sub">Fotos ou vídeos que o agente envia na hora certa para despertar desejo (só para quem confirmou 18+, no máximo uma de cada por lead). O sistema não abre nem analisa as mídias: o agente só conhece a descrição que você escrever.</p>
+      <h1>Prévias</h1><p class="sub">Fotos ou vídeos que o agente envia na hora certa para despertar desejo (só para quem confirmou 18+, uma por lead). O sistema não abre nem analisa as mídias: o agente só conhece a descrição que você escrever.</p>
       <div class="card">
         <h3>Enviar prévias</h3>
         <div id="pvDrop" class="pvdrop" onclick="$('#pvFile').click()">
@@ -265,7 +265,7 @@
       </div>
       <div class="card">
         <h3>Prévias</h3>
-        <div class="grid g2"><div><label>Máximo de prévias por lead</label><input data-a="PREVIEW_LIMIT" inputmode="numeric" placeholder="2"></div></div>
+        <div class="grid g2"><div><label>Máximo de prévias por lead</label><input data-a="PREVIEW_LIMIT" inputmode="numeric" placeholder="1"></div></div>
       </div>
       <div class="card">
         <h3>Negociação de preço</h3>
@@ -546,7 +546,8 @@ async function savePlans() {
 // ---------- prévias ----------
 function renderPreviews() {
   const list = AG.previas || [];
-  $('#pvList').innerHTML = list.length ? `<div class="grid g3">${list.map((p) => {
+  const defId = (AG.settings.PREVIEW_DEFAULT && list.some((p) => p.id === AG.settings.PREVIEW_DEFAULT)) ? AG.settings.PREVIEW_DEFAULT : (list[0] || {}).id;
+  $('#pvList').innerHTML = (list.length ? `<div class="card" style="padding:12px 16px"><b>⭐ Prévia padrão:</b> é a que vai quando o lead pedir prévia. Cada lead recebe só uma; depois dela o agente parte para o fechamento.</div>` : '') + (list.length ? `<div class="grid g3">${list.map((p) => {
     const src = '/api/agent/previa' + q() + '&id=' + encodeURIComponent(p.id);
     return `<div class="plan">
       ${p.tipo === 'video' ? `<video src="${src}" style="width:100%;border-radius:10px;max-height:220px;background:#000" controls muted></video>` : `<img src="${src}" style="width:100%;border-radius:10px;max-height:220px;object-fit:cover">`}
@@ -554,9 +555,10 @@ function renderPreviews() {
       <div style="margin-top:8px"><label>Quando usar</label><input value="${esc(p.quando)}" onchange="previewUpdate('${p.id}',{quando:this.value})"></div>
       <div class="row" style="margin-top:10px;justify-content:space-between">
         <label class="switch"><input type="checkbox" ${p.unica ? 'checked' : ''} onchange="previewUpdate('${p.id}',{unica:this.checked})"><span class="tr"></span><span style="font-size:12px">Visualização única</span></label>
+        <button class="btn ${p.id === defId ? '' : 'ghost'} sm" onclick="setDefaultPreview('${p.id}')" title="Enviada quando o lead pedir prévia">${p.id === defId ? '⭐ Padrão' : '☆ Tornar padrão'}</button>
         <button class="btn danger sm" onclick="previewRemove('${p.id}')">Remover</button>
       </div>
-    </div>`; }).join('')}</div>` : '<div class="card empty">Nenhuma prévia ainda. Envie a primeira acima.</div>';
+    </div>`; }).join('')}</div>` : '<div class="card empty">Nenhuma prévia ainda. Envie a primeira acima.</div>');
 }
 let pvQueue = [];
 function fmtMB(n) { return (n / 1048576).toFixed(1) + ' MB'; }
@@ -611,6 +613,9 @@ async function uploadPreviews() {
   ['dragleave', 'drop'].forEach((ev) => d.addEventListener(ev, (e) => { e.preventDefault(); d.classList.remove('on'); }));
   d.addEventListener('drop', (e) => queueFiles(e.dataTransfer.files));
 })();
+async function setDefaultPreview(id) {
+  try { await api('/api/agent/settings' + q(), { PREVIEW_DEFAULT: id }); AG.settings.PREVIEW_DEFAULT = id; renderPreviews(); toast('Prévia padrão definida ⭐'); } catch (e) { toast(e.message, 1); }
+}
 async function previewUpdate(id, patch) { try { await api('/api/agent/previas/update' + q(), { id, ...patch }); toast('Prévia atualizada ✅'); } catch (e) { toast(e.message, 1); } }
 async function previewRemove(id) {
   if (!confirm('Remover esta prévia? Ela deixa de ser enviada (o arquivo fica guardado em previas/removidas).')) return;

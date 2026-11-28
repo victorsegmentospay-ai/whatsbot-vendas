@@ -26,7 +26,7 @@ export const SECRET_FIELDS = ['GROQ_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_K
 export const AGENT_FIELDS = [
   'BOT_NAME', 'PERSONA', 'OWNER_NUMBER', 'ACTIVE', 'LEARNING',
   'WORK_HOURS', 'DEBOUNCE_SECONDS', 'HUMAN_PAUSE_HOURS', 'HISTORY_LIMIT', 'ONLY_UNKNOWN_CONTACTS',
-  'AGE_GATE', 'AGE_GATE_MESSAGE', 'AGE_GATE_DENY_MESSAGE', 'CHECKOUT_MESSAGE', 'PIX_MESSAGE', 'DOCUMENT_MESSAGE', 'NEGOTIATION', 'NEGOTIATION_MIN', 'PREVIEW_LIMIT',
+  'AGE_GATE', 'AGE_GATE_MESSAGE', 'AGE_GATE_DENY_MESSAGE', 'CHECKOUT_MESSAGE', 'PIX_MESSAGE', 'DOCUMENT_MESSAGE', 'NEGOTIATION', 'NEGOTIATION_MIN', 'PREVIEW_LIMIT', 'PREVIEW_DEFAULT',
 ];
 
 let settings = {};
@@ -75,7 +75,8 @@ export function makeConfig(get) {
     get ageGateDenyMessage() { return get('AGE_GATE_DENY_MESSAGE', 'Tudo bem! Meu conteúdo é só para maiores de 18. Obrigada pela compreensão 💛'); },
     get checkoutMessage() { return get('CHECKOUT_MESSAGE', 'Aqui está seu link do *{plano}* ({preco}):\n{link}\n\nAssim que o pagamento cair, te mando o acesso aqui mesmo 💛'); },
     get pixMessage() { return get('PIX_MESSAGE', 'Prontinho! Aqui está o Pix do *{plano}* ({preco}) 💛\nÉ só copiar o código abaixo e colar no app do seu banco. Assim que cair, te mando o acesso na hora.'); },
-    get previewLimit() { const v = Number(get('PREVIEW_LIMIT', '2')); return v >= 0 ? Math.floor(v) : 2; },
+    get previewDefault() { return get('PREVIEW_DEFAULT', ''); },
+    get previewLimit() { const v = Number(get('PREVIEW_LIMIT', '1')); return v >= 0 ? Math.floor(v) : 1; },
     get negotiation() { return get('NEGOTIATION', 'true').toLowerCase() !== 'false'; },
     get negotiationMin() { const v = Number(String(get('NEGOTIATION_MIN', '5')).replace(',', '.')); return v > 0 ? v : 5; },
     get documentMessage() { return get('DOCUMENT_MESSAGE', 'Perfeito! Pra eu gerar seu Pix do *{plano}*, só preciso do seu CPF (é exigência do banco e fica só no pagamento) 💛 Me manda só os números?'); },
