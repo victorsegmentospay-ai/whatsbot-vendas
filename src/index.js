@@ -20,7 +20,7 @@ import { createCharge, newRef } from './payments.js';
 import { startServer } from './server.js';
 import { startTunnel } from './tunnel.js';
 import crypto from 'node:crypto';
-import { setting, saveSettings } from './config.js';
+import { setting, saveSettings, loadSettings } from './config.js';
 import * as store from './store.js';
 
 // ---------- impede duas cópias rodando ao mesmo tempo ----------
@@ -386,19 +386,22 @@ if (!setting('WEBHOOK_SECRET')) saveSettings({ WEBHOOK_SECRET: crypto.randomByte
 // Endereço público automático (túnel) quando não há PUBLIC_URL fixa.
 // Verifica a cada 15s: se você ativar a OmegaPay no painel, o túnel abre sozinho.
 let tunnel = null;
+const ENV_PUBLIC_URL = process.env.PUBLIC_URL || '';
 function ensureTunnel() {
-  const wanted = !setting('PUBLIC_URL') && setting('AUTO_TUNNEL', 'true').toLowerCase() !== 'false'
+  // URL fixa = a que você definiu no painel ou no .env (não a do próprio túnel)
+  const fixedUrl = (loadSettings().PUBLIC_URL || '') || ENV_PUBLIC_URL;
+  const wanted = !fixedUrl && setting('AUTO_TUNNEL', 'true').toLowerCase() !== 'false'
     && setting('PAYMENT_MODE', 'omegapay').toLowerCase() !== 'link';
   if (wanted && !tunnel) {
     tunnel = startTunnel(config.port, (url) => {
       status.tunnelUrl = url;
-      if (url) process.env.PUBLIC_URL = url; else delete process.env.PUBLIC_URL;
+      process.env.PUBLIC_URL = url || ENV_PUBLIC_URL;
     });
   } else if (!wanted && tunnel) {
     tunnel.stop();
     tunnel = null;
     status.tunnelUrl = null;
-    delete process.env.PUBLIC_URL;
+    process.env.PUBLIC_URL = ENV_PUBLIC_URL;
   }
 }
 ensureTunnel();
