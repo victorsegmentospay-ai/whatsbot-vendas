@@ -92,7 +92,7 @@
     <nav id="nav">
       <button data-s="inicio" class="on">🏠 Início e conexão</button>
       <button data-s="persona">💋 Persona e oferta</button>
-      <button data-s="planos">💎 Planos</button>
+      <button data-s="planos">💎 Planos e packs</button>
       <button data-s="aprendizado">🧠 Aprendizado</button>
       <button data-s="conversas">💬 Conversas</button>
       <button data-s="simulador">🧪 Simulador</button>
@@ -159,9 +159,9 @@
 
     <!-- PLANOS -->
     <section class="sec" id="s-planos">
-      <h1>Planos</h1><p class="sub">Os planos deste agente. A mensagem de entrega é enviada automaticamente quando o pagamento é confirmado.</p>
+      <h1>Planos e packs</h1><p class="sub">Assinaturas (acesso por período) e packs (compra avulsa). A mensagem de entrega é enviada automaticamente quando o pagamento é confirmado.</p>
       <div id="planList"></div>
-      <div class="row"><button class="btn ghost" onclick="addPlan()">+ Adicionar plano</button><button class="btn" onclick="savePlans()">Salvar planos</button></div>
+      <div class="row"><button class="btn ghost" onclick="addPlan('assinatura')">+ Assinatura</button><button class="btn ghost" onclick="addPlan('pack')">+ Pack</button><button class="btn" onclick="savePlans()">Salvar planos</button></div>
     </section>
 
     <!-- APRENDIZADO -->
@@ -231,6 +231,14 @@
           <div><label>Pausa após você responder (horas)</label><input data-a="HUMAN_PAUSE_HOURS" placeholder="12"></div>
           <div><label>Mensagens que o agente lembra</label><input data-a="HISTORY_LIMIT" placeholder="30"></div>
           <div><label>Ignorar contatos salvos</label><select data-a="ONLY_UNKNOWN_CONTACTS"><option value="">Padrão (não)</option><option value="false">Não</option><option value="true">Sim</option></select></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Negociação de preço</h3>
+        <p class="hint" style="margin-top:-6px">Quando o lead acha caro, o agente entende quanto ele pode pagar, oferece uma opção mais em conta e aceita a proposta dele se não ficar abaixo do mínimo. O sistema nunca gera Pix abaixo do mínimo, mesmo que a IA erre.</p>
+        <div class="grid g2">
+          <div><label>Negociar preço</label><select data-a="NEGOTIATION"><option value="">Padrão (sim)</option><option value="true">Sim</option><option value="false">Não</option></select></div>
+          <div><label>Mínimo aceitável (R$) — vale quando o item não tem mínimo próprio</label><input data-a="NEGOTIATION_MIN" inputmode="decimal" placeholder="5"></div>
         </div>
       </div>
       <div class="card">
@@ -481,9 +489,11 @@ function renderPlans() {
   $('#planList').innerHTML = plans.length ? plans.map((p, i) => `
     <div class="plan">
       <div class="grid g3">
-        <div><label>Nome do plano</label><input value="${esc(p.nome)}" oninput="plans[${i}].nome=this.value"></div>
-        <div><label>Preço (R$)</label><input value="${esc(p.preco)}" inputmode="decimal" oninput="plans[${i}].preco=this.value"></div>
+        <div><label>Tipo</label><select onchange="plans[${i}].tipo=this.value"><option value="assinatura" ${p.tipo !== 'pack' ? 'selected' : ''}>Assinatura (período)</option><option value="pack" ${p.tipo === 'pack' ? 'selected' : ''}>Pack (compra avulsa)</option></select></div>
+        <div><label>Nome</label><input value="${esc(p.nome)}" placeholder="Ex.: VIP Mensal / Pack Lingerie" oninput="plans[${i}].nome=this.value"></div>
         <div><label>Identificador</label><input value="${esc(p.id)}" oninput="plans[${i}].id=this.value"></div>
+        <div><label>Preço (R$)</label><input value="${esc(p.preco)}" inputmode="decimal" oninput="plans[${i}].preco=this.value"></div>
+        <div><label>Mínimo negociável (R$)</label><input value="${esc(p.precoMinimo)}" inputmode="decimal" placeholder="vazio = mínimo do agente" oninput="plans[${i}].precoMinimo=this.value"></div>
       </div>
       <div style="margin-top:12px"><label>Descrição (o que inclui, sem termos explícitos)</label><input value="${esc(p.descricao)}" oninput="plans[${i}].descricao=this.value"></div>
       <div style="margin-top:12px"><label>Link de checkout fixo (só no modo "link fixo")</label><input value="${esc(p.checkoutUrl)}" placeholder="https://..." oninput="plans[${i}].checkoutUrl=this.value"></div>
@@ -491,7 +501,7 @@ function renderPlans() {
       <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn danger sm" onclick="plans.splice(${i},1);renderPlans()">Remover</button></div>
     </div>`).join('') : '<div class="card empty">Nenhum plano. Adicione o primeiro.</div>';
 }
-function addPlan() { plans.push({ id: 'plano' + (plans.length + 1), nome: '', preco: '', descricao: '', checkoutUrl: '', entrega: 'Pagamento confirmado! 🎉 Seu acesso: ' }); renderPlans(); }
+function addPlan(tipo) { plans.push({ id: (tipo === 'pack' ? 'pack' : 'plano') + (plans.length + 1), tipo, nome: '', preco: '', precoMinimo: '', descricao: '', checkoutUrl: '', entrega: 'Pagamento confirmado! 🎉 Seu acesso: ' }); renderPlans(); }
 async function savePlans() {
   try { const r = await api('/api/agent/planos' + q(), { planos: plans }); plans = r.planos; renderPlans(); toast('Planos salvos ✅'); refresh(false); } catch (e) { toast(e.message, 1); }
 }
@@ -548,7 +558,7 @@ function renderOrders() {
   const rows = OV.orders.filter((o) => !$('#onlyThis').checked || o.agentId === cur);
   $('#orderRows').innerHTML = rows.length ? rows.map((o) => `
     <tr><td>${dt(o.createdAt)}</td><td>${esc(o.agentName || o.agentId || '')}</td><td>${esc(o.name || '')}<br><small style="color:var(--muted)">${esc(o.phone || '')}</small></td>
-    <td>${esc(o.plano)}</td><td>${brl(o.valor)}</td><td><span class="pill ${esc(o.status)}">${esc(o.status)}</span>${o.status === 'pago' && o.entregue === false ? '<br><small style="color:var(--bad)">entrega falhou</small>' : ''}</td>
+    <td>${esc(o.plano)}</td><td>${brl(o.valor)}${o.valorOriginal && Number(o.valorOriginal) !== Number(o.valor) ? `<br><small style="color:var(--muted)">🤝 de ${brl(o.valorOriginal)}</small>` : ''}</td><td><span class="pill ${esc(o.status)}">${esc(o.status)}</span>${o.status === 'pago' && o.entregue === false ? '<br><small style="color:var(--bad)">entrega falhou</small>' : ''}</td>
     <td>${o.status !== 'pago' ? `<button class="btn ghost sm" onclick="markPaid('${esc(o.ref)}')">Marcar como pago</button>` : ''}</td></tr>`).join('')
     : '<tr><td colspan="7" class="empty">Nenhuma cobrança ainda.</td></tr>';
 }

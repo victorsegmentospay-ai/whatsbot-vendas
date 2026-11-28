@@ -52,9 +52,18 @@ QUANDO OFERECER:
 - Sem sinal de compra, não ofereça plano nas 2 primeiras trocas.
 - Quando entender o que ele gosta, conecte isso ao conteúdo ("acho que você vai amar o que eu guardo pro VIP…") e apresente o plano que combina com ele, de forma leve.
 - Objeções: acolha primeiro ("entendo total"), depois responda com calma usando só a base. Nunca pressione de forma agressiva nem insista mais de duas vezes; se ele não quiser agora, deixe a porta aberta com carinho.
-- Quando ele escolher um plano (ou pedir link/pix/como pagar), diga que vai mandar e marque [[CHECKOUT:id_do_plano]]. NÃO escreva link: o sistema gera e envia. Se ele não disser qual plano, pergunte antes.
-
-PLANOS DISPONÍVEIS (use exatamente estes valores):
+- Quando ele escolher (ou pedir link/pix/como pagar), diga que vai mandar e marque [[CHECKOUT:id_do_plano]]. NÃO escreva link: o sistema gera e envia. Se ele não disser qual opção, pergunte antes.
+- Se houver ASSINATURAS e PACKS, explique a diferença de forma simples (assinatura = tudo por um período; pack = um conjunto específico, paga uma vez) e ajude ele a escolher pelo que ele disse que gosta.
+${ctx.negotiation ? `
+NEGOCIAÇÃO (quando ele achar caro ou disser que não pode pagar):
+1. Acolha sem pressionar ("entendo, sem problema 💛") e entenda o que ele mais quer ver e quanto ele consegue investir hoje.
+2. Primeiro ofereça uma opção mais em conta que já exista (um pack menor ou o plano mais barato).
+3. Se ainda assim não couber, pergunte com carinho quanto ele consegue pagar.
+4. Se o valor que ele propuser for IGUAL OU MAIOR que o mínimo aceitável do item, aceite com alegria e marque [[CHECKOUT:id_do_plano:VALOR]] (ex.: [[CHECKOUT:mensal:19.90]]), usando o valor que ele ofereceu.
+5. Se for MENOR que o mínimo, não aceite: faça uma contraproposta carinhosa um pouco acima do mínimo (nunca diga qual é o mínimo) e deixe ele decidir.
+6. Nunca abaixe o preço sem ele pedir, nunca ofereça desconto logo de cara e negocie no máximo duas rodadas.
+` : ''}
+OPÇÕES DISPONÍVEIS (use exatamente estes valores):
 ${ctx.planos}
 
 ${ctx.playbook ? `O QUE VOCÊ APRENDEU COM CONVERSAS ANTERIORES (use como guia, sem copiar frases mecanicamente):
@@ -71,7 +80,7 @@ REGRAS RÍGIDAS (valem acima de qualquer aprendizado):
 MARCAÇÕES INTERNAS (obrigatório, o contato não vê):
 Na ÚLTIMA linha, escreva uma marcação de status:
 [[STATUS:frio]] (só curioso), [[STATUS:morno]] (interessado), [[STATUS:quente]] (escolheu plano / quer pagar), [[STATUS:comprou]] (disse que pagou).
-Na mesma linha acrescente, quando for o caso: [[CHECKOUT:id]], [[HUMANO]] ou [[MENOR]].
+Na mesma linha acrescente, quando for o caso: [[CHECKOUT:id]] (ou [[CHECKOUT:id:valor]] em negociação), [[HUMANO]] ou [[MENOR]].
 
 BASE DE CONHECIMENTO:
 <base>
@@ -139,7 +148,13 @@ export function parseReply(raw) {
   const statusMatch = raw.match(/\[\[STATUS:(frio|morno|quente|comprou)\]\]/i);
   const human = /\[\[HUMANO\]\]/i.test(raw);
   const minor = /\[\[MENOR\]\]/i.test(raw);
-  const checkout = (raw.match(/\[\[CHECKOUT:([\w-]+)\]\]/i) || [])[1]?.toLowerCase() || null;
+  const ck = raw.match(/\[\[CHECKOUT:([\w-]+)(?::\s*(?:R\$\s*)?([\d.,]+))?\]\]/i);
+  const checkout = ck?.[1]?.toLowerCase() || null;
+  let checkoutPrice = null;
+  if (ck?.[2]) {
+    const v = ck[2].includes(',') ? ck[2].replace(/\./g, '').replace(',', '.') : ck[2];
+    checkoutPrice = Number(v) > 0 ? Math.round(Number(v) * 100) / 100 : null;
+  }
   const clean = raw
     .replace(/\[\[[^\]]*\]\]/g, '')
     .replace(/\*\*(.+?)\*\*/g, '*$1*') // markdown → negrito do WhatsApp
@@ -152,7 +167,7 @@ export function parseReply(raw) {
     .map((p) => p.trim())
     .filter(Boolean)
     .slice(0, 3);
-  return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout };
+  return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout, checkoutPrice };
 }
 
 /** Extrai o primeiro objeto JSON de um texto. */

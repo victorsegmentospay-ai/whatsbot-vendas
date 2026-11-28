@@ -17,7 +17,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import { makeConfig, setting, isWithinWorkHours, AGENT_FIELDS } from './config.js';
 import { generateReply } from './ai.js';
-import { getPlan, brl, plansForPrompt } from './plans.js';
+import { getPlan, brl, plansForPrompt, minPrice } from './plans.js';
 import { createCharge, newRef, validDocument, looksLikeDocument } from './payments.js';
 import { createStore, orders } from './store.js';
 import { loadLearning, learningCycle } from './learn.js';
@@ -108,7 +108,8 @@ export class Agent {
       botName: this.cfg.botName,
       persona: this.cfg.persona,
       oferta: this.readOferta(),
-      planos: plansForPrompt(this.dir),
+      planos: plansForPrompt(this.dir, { negotiation: this.cfg.negotiation, floor: this.cfg.negotiationMin }),
+      negotiation: this.cfg.negotiation,
       playbook: this.cfg.learning ? loadLearning(this.dir).playbook : '',
     };
   }
@@ -175,12 +176,20 @@ export class Agent {
   }
 
   // ---------- checkout e entrega ----------
-  async sendCheckout(jid, planId) {
+  async sendCheckout(jid, planId, offered = null) {
     const chat = this.store.getChat(jid);
-    const plan = getPlan(this.dir, planId);
-    if (!plan) {
+    const base = getPlan(this.dir, planId);
+    if (!base) {
       await this.alertOwner(`⚠️ O bot tentou vender o plano "${planId}", que não existe. Confira os planos no painel.`);
       return;
+    }
+    // Preço negociado: nunca acima do preço cheio nem abaixo do mínimo (piso garantido pelo sistema).
+    let plan = base;
+    if (offered && this.cfg.negotiation && offered < Number(base.preco)) {
+      const floor = minPrice(base, this.cfg.negotiationMin);
+      const price = Math.max(floor, Math.round(offered * 100) / 100);
+      plan = { ...base, preco: price, precoOriginal: base.preco };
+      this.log(`🤝 Negociado: ${base.nome} de ${brl(base.preco)} por ${brl(price)}${price !== offered ? ` (oferta ${brl(offered)} abaixo do mínimo)` : ''}`);
     }
     const ref = newRef();
     try {
@@ -190,7 +199,7 @@ export class Agent {
       } catch (e) {
         // gateway exige CPF do comprador: pede ao lead e gera o Pix quando ele mandar
         if (/document|cpf/i.test(e.message) && !chat.document) {
-          this.store.updateChat(jid, { pendingPlan: plan.id });
+          this.store.updateChat(jid, { pendingPlan: plan.id, pendingPrice: plan.precoOriginal ? plan.preco : null });
           await this.typeAndSend(jid, this.cfg.documentMessage.replaceAll('{plano}', plan.nome), false);
           this.store.pushHistory(jid, 'assistant', `[pedi o CPF para gerar o Pix do plano ${plan.nome}]`, this.cfg.historyLimit);
           this.log(`🪪 Pedindo CPF a ${this.label(chat, jid)} para gerar o Pix`);
@@ -198,7 +207,7 @@ export class Agent {
         }
         throw e;
       }
-      orders.create({ ref, agentId: this.id, agentName: this.name, jid, planId: plan.id, plano: plan.nome, valor: plan.preco, phone: chat.phone, name: chat.name,
+      orders.create({ ref, agentId: this.id, agentName: this.name, jid, planId: plan.id, plano: plan.nome, valor: plan.preco, valorOriginal: plan.precoOriginal || plan.preco, phone: chat.phone, name: chat.name,
         link: charge.link || null, gatewayId: charge.gatewayId || null, webhookToken: charge.webhookToken || null });
       const fill = (t) => t.replaceAll('{plano}', plan.nome).replaceAll('{preco}', brl(plan.preco)).replaceAll('{link}', charge.link || '');
       if (charge.link) await this.typeAndSend(jid, fill(this.cfg.checkoutMessage), false);
@@ -288,7 +297,7 @@ export class Agent {
         this.log(`⛔ ${this.label(chat, jid)} indicou ser menor — bloqueado`);
         return;
       }
-      if (r.checkout) await this.sendCheckout(jid, r.checkout);
+      if (r.checkout) await this.sendCheckout(jid, r.checkout, r.checkoutPrice);
 
       if (r.status && r.status !== chat.status && chat.status !== 'comprou') {
         this.store.updateChat(jid, { status: r.status });
@@ -364,9 +373,10 @@ export class Agent {
         const doc = validDocument(text);
         if (doc) {
           const planId = cur.pendingPlan;
-          this.store.updateChat(jid, { document: doc, pendingPlan: null });
+          const price = cur.pendingPrice || null;
+          this.store.updateChat(jid, { document: doc, pendingPlan: null, pendingPrice: null });
           this.store.pushHistory(jid, 'user', '[cliente enviou o CPF]', this.cfg.historyLimit);
-          await this.sendCheckout(jid, planId);
+          await this.sendCheckout(jid, planId, price);
           continue;
         }
         if (looksLikeDocument(text)) {

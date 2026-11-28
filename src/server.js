@@ -73,7 +73,12 @@ function validatePlans(plans) {
     ids.add(id);
     const preco = Number(String(p.preco).replace(',', '.'));
     if (!p.nome || !(preco > 0)) throw new Error(`Plano "${id}": nome e preço são obrigatórios`);
-    return { id, nome: String(p.nome), preco, descricao: String(p.descricao || ''), checkoutUrl: String(p.checkoutUrl || ''), entrega: String(p.entrega || '') };
+    const tipo = p.tipo === 'pack' ? 'pack' : 'assinatura';
+    let precoMinimo = Number(String(p.precoMinimo ?? '').replace(',', '.'));
+    if (!(precoMinimo > 0)) precoMinimo = '';
+    else if (precoMinimo > preco) throw new Error(`"${p.nome}": o mínimo negociável não pode ser maior que o preço`);
+    else if (precoMinimo < 5) throw new Error(`"${p.nome}": o mínimo negociável não pode ser menor que R$ 5,00`);
+    return { id, tipo, nome: String(p.nome), preco, precoMinimo, descricao: String(p.descricao || ''), checkoutUrl: String(p.checkoutUrl || ''), entrega: String(p.entrega || '') };
   });
 }
 
