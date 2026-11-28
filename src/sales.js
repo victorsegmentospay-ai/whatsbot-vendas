@@ -112,6 +112,12 @@ export function readSignals(history, state = {}) {
       directive: `ELE ESTÁ ESQUENTANDO. Passe para a fase DESEJO: reaja ao que ele disse com empolgação, faça ele se sentir especial, crie antecipação ligando o gosto dele${gostos} ao que você guarda só para quem é VIP, e termine pedindo permissão de forma provocante ("quer que eu te conte o que eu separei?").`,
     };
   }
+  if ((state.fase === 'conexao' || !state.fase) && (state.msgsLead || 0) >= 3 && !ofertas) {
+    return {
+      signal: 'esquentar', floor: 6,
+      directive: `JÁ DEU DE PAPO DE CONEXÃO: hora de esquentar. Responda o que ele disse em uma frase curta (se ele contou algo ruim, acolha rapidinho e diga que quer melhorar o dia dele). Depois puxe o assunto para você de um jeito provocante, criando curiosidade sobre o seu conteúdo${gostos} (ex.: "tava aqui deitadinha pensando numas coisinhas que eu gravei… 🙈"), e termine pedindo permissão para contar ou mostrar (ex.: "quer saber o que é?"). Não faça pergunta genérica sobre a vida dele.`,
+    };
+  }
   if (!recentOffer && (state.interesse ?? 0) >= 8 && state.ofertas === 0) {
     return { signal: 'quente', floor: 8, directive: 'ELE ESTÁ QUENTE e você ainda não ofereceu. Faça a OFERTA da opção ideal para ele nesta resposta, com carinho, e marque [[OFERTA]].' };
   }

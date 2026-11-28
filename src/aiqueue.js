@@ -111,7 +111,9 @@ class Scheduler {
         this.cooldown[provider] = Date.now() + (secs + 1) * 1000;
         this.stats.esperas429 += 1;
       } else {
-        this.cooldown[provider] = Date.now() + 8000; // erro temporário: dá um respiro a esse provedor
+        // instabilidade do provedor (sobrecarga/lentidão): tira ele da frente por 3 min para não atrasar as respostas
+        const unstable = /\b50[23]\b|high demand|overloaded|unavailable|timeout|aborted/i.test(e.message);
+        this.cooldown[provider] = Date.now() + (unstable ? 180_000 : 8000);
         console.warn(`⚠️  IA ${provider}: ${e.message.slice(0, 160)}`);
       }
       if (job.attempts < 8) {
