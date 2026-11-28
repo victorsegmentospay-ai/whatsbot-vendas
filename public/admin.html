@@ -133,11 +133,23 @@
       <div class="card">
         <label>Modo</label>
         <select data-k="PAYMENT_MODE">
+          <option value="omegapay">OmegaPay (Pix gerado na hora)</option>
           <option value="link">Link fixo por plano (preenchido na aba Planos)</option>
           <option value="api">API do gateway (gera cobrança para cada cliente)</option>
         </select>
         <div style="margin-top:14px"><label>Mensagem com o link</label><textarea data-k="CHECKOUT_MESSAGE" style="min-height:90px"></textarea>
         <p class="hint">Variáveis: {plano} {preco} {link}</p></div>
+      </div>
+      <div class="card" id="omegaCard">
+        <h3>OmegaPay</h3>
+        <p class="hint" style="margin-top:-6px">Chaves em: painel da OmegaPay → Integrações → API → Gerar credenciais.</p>
+        <div class="grid g2">
+          <div><label>Chave pública (x-public-key)</label><input data-k="OMEGAPAY_PUBLIC_KEY" type="password" placeholder="••••••"></div>
+          <div><label>Chave secreta (x-secret-key)</label><input data-k="OMEGAPAY_SECRET_KEY" type="password" placeholder="••••••"></div>
+          <div><label>E-mail usado nas cobranças</label><input data-k="OMEGAPAY_EMAIL" placeholder="vendas@seudominio.com"><p class="hint">A OmegaPay exige e-mail do cliente; o WhatsApp não fornece. Use um e-mail seu.</p></div>
+          <div><label>CPF/CNPJ padrão (opcional)</label><input data-k="OMEGAPAY_DOCUMENT" placeholder="só se a sua conta exigir"></div>
+        </div>
+        <div style="margin-top:14px"><label>Mensagem enviada junto com o Pix</label><textarea data-k="PIX_MESSAGE" style="min-height:80px"></textarea><p class="hint">Variáveis: {plano} {preco}. Depois dela o bot envia o QR Code e o código copia e cola.</p></div>
       </div>
       <div class="card" id="apiCard">
         <h3>API do gateway</h3>
@@ -158,12 +170,12 @@
       <div class="card">
         <h3>Confirmação automática (webhook)</h3>
         <div class="grid g2">
-          <div><label>URL pública do bot</label><input data-k="PUBLIC_URL" placeholder="https://seu-tunel.trycloudflare.com"></div>
+          <div><label>URL pública do bot</label><input data-k="PUBLIC_URL" placeholder="vazio = túnel automático (recomendado)"></div>
           <div><label>Segredo do webhook</label><input data-k="WEBHOOK_SECRET" type="password" placeholder="crie uma senha longa"></div>
-          <div><label>Campo da referência</label><input data-k="WEBHOOK_REF_FIELD" placeholder="external_id"></div>
-          <div><label>Campo do ID da cobrança</label><input data-k="WEBHOOK_ID_FIELD" placeholder="id"></div>
-          <div><label>Campo do status</label><input data-k="WEBHOOK_STATUS_FIELD" placeholder="status"></div>
-          <div><label>Valores que significam "pago"</label><input data-k="WEBHOOK_PAID_VALUES" placeholder="paid,approved,completed"></div>
+          <div class="genericWh"><label>Campo da referência</label><input data-k="WEBHOOK_REF_FIELD" placeholder="external_id"></div>
+          <div class="genericWh"><label>Campo do ID da cobrança</label><input data-k="WEBHOOK_ID_FIELD" placeholder="id"></div>
+          <div class="genericWh"><label>Campo do status</label><input data-k="WEBHOOK_STATUS_FIELD" placeholder="status"></div>
+          <div class="genericWh"><label>Valores que significam "pago"</label><input data-k="WEBHOOK_PAID_VALUES" placeholder="paid,approved,completed"></div>
         </div>
         <p class="hint">URL para cadastrar no gateway: <code id="whUrl">—</code></p>
       </div>
@@ -286,7 +298,7 @@ async function load(fillForms = true) {
       el.value = v[k] ?? '';
       if (k in set) el.placeholder = set[k] ? '•••••••• (salva — deixe vazio para manter)' : el.placeholder;
     });
-    if (!$('[data-k=PAYMENT_MODE]').value) $('[data-k=PAYMENT_MODE]').value = 'link';
+    if (!$('[data-k=PAYMENT_MODE]').value) $('[data-k=PAYMENT_MODE]').value = 'omegapay';
     if (!$('[data-k=AI_PROVIDER]').value) $('[data-k=AI_PROVIDER]').value = 'groq';
     if (!$('[data-k=AGE_GATE]').value) $('[data-k=AGE_GATE]').value = 'true';
     if (!$('[data-k=ONLY_UNKNOWN_CONTACTS]').value) $('[data-k=ONLY_UNKNOWN_CONTACTS]').value = 'false';
@@ -297,7 +309,8 @@ async function load(fillForms = true) {
   }
   $('#brandName').textContent = S.settings.values.BOT_NAME || 'Painel do Bot';
   const pu = S.settings.values.PUBLIC_URL;
-  $('#whUrl').textContent = pu ? pu.replace(/\/$/, '') + '/webhook/pagamento?secret=SEU_SEGREDO' : 'defina a URL pública acima';
+  const tu = S.whatsapp.tunnelUrl;
+  $('#whUrl').textContent = pu ? pu.replace(/\/$/, '') + '/webhook/pagamento?secret=SEU_SEGREDO' : tu ? 'automático via túnel: ' + tu + ' (enviado em cada cobrança)' : 'túnel automático iniciando… (ou preencha uma URL pública fixa)';
   renderChecklist();
   renderChats(); renderOrders();
 }
@@ -319,7 +332,8 @@ function renderChecklist() {
     [!!v.BOT_NAME, 'Nome da modelo definido (aba Modelo & Oferta)'],
     [!/\[NOME\]/.test(S.oferta), 'Base de conhecimento preenchida'],
     [S.planos.length > 0 && !S.planos.some((p) => /COLE AQUI/.test(p.entrega)), 'Planos com mensagem de entrega preenchida'],
-    [v.PAYMENT_MODE === 'api' ? !!v.GATEWAY_CREATE_URL : S.planos.every((p) => p.checkoutUrl), 'Pagamento configurado (link ou API do gateway)'],
+    [v.PAYMENT_MODE === 'omegapay' ? (set.OMEGAPAY_PUBLIC_KEY && set.OMEGAPAY_SECRET_KEY && !!v.OMEGAPAY_EMAIL) : v.PAYMENT_MODE === 'api' ? !!v.GATEWAY_CREATE_URL : S.planos.every((p) => p.checkoutUrl), 'Pagamento configurado (aba Pagamento)'],
+    [v.PAYMENT_MODE === 'link' || !!v.PUBLIC_URL || !!S.whatsapp.tunnelUrl, 'Confirmação automática de pagamento ativa (túnel público)'],
     [!!v.OWNER_NUMBER, 'Número para alertas de venda'],
   ];
   $('#checkItems').innerHTML = items.map(([ok, t]) => `<div style="padding:5px 0">${ok ? '✅' : '⬜'} ${esc(t)}</div>`).join('');
@@ -357,7 +371,7 @@ async function saveSettings(msg) {
 async function saveOferta() {
   try { await api('/api/settings', collect(document)); await api('/api/oferta', { texto: $('#oferta').value }); toast('Modelo e oferta salvos ✅'); load(); } catch (e) { toast(e.message, 1); }
 }
-function toggleApi() { $('#apiCard').style.display = $('[data-k=PAYMENT_MODE]').value === 'api' ? 'block' : 'none'; }
+function toggleApi() { const m = $('[data-k=PAYMENT_MODE]').value; $('#apiCard').style.display = m === 'api' ? 'block' : 'none'; $('#omegaCard').style.display = m === 'omegapay' ? 'block' : 'none'; $$('.genericWh').forEach((e) => e.style.display = m === 'api' ? '' : 'none'); }
 $('[data-k=PAYMENT_MODE]').onchange = toggleApi;
 
 // ---- conversas ----

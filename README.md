@@ -26,7 +26,15 @@ O iniciador instala tudo, impede o Mac de dormir e reinicia o bot se ele cair. A
 
 Você pode assumir qualquer conversa: basta responder pelo celular (o bot pausa naquele chat) ou usar **Conversas → Pausar** no painel. Comandos na conversa: `!pausar` e `!bot`.
 
-## Pagamento: integrando o gateway
+## Pagamento com OmegaPay (padrão)
+1. No painel da OmegaPay: **Integrações → API → Gerar credenciais**.
+2. No painel do bot, aba **Pagamento**: modo **OmegaPay**, cole a chave pública e a secreta e um e-mail seu (a OmegaPay exige e-mail do cliente e o WhatsApp não fornece).
+3. Pronto: quando o cliente escolhe um plano, o bot gera o Pix na hora e envia o QR Code e o copia e cola.
+4. A confirmação é automática: o bot abre sozinho um túnel público gratuito (Cloudflare) e informa à OmegaPay, em cada cobrança, para onde avisar. Ao receber `TRANSACTION_PAID` (com o token da cobrança conferido), o bot envia o acesso.
+
+O endereço do túnel muda quando o bot reinicia; cobranças criadas antes de reiniciar podem não ser confirmadas automaticamente. Nesses casos use **Vendas → Marcar como pago**. Pelo túnel só o webhook fica acessível: o painel continua disponível apenas no seu computador.
+
+## Pagamento: outro gateway
 **Modo "link fixo"**: cole o link de checkout de cada plano na aba Planos. Sem confirmação automática, use **Vendas → Marcar como pago** para liberar o acesso.
 
 **Modo "API do gateway"** (aba Pagamento):

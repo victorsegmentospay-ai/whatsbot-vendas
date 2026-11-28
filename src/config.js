@@ -11,12 +11,12 @@ export const SETTINGS_FIELDS = [
   'BOT_NAME', 'OWNER_NUMBER', 'WORK_HOURS', 'DEBOUNCE_SECONDS', 'HUMAN_PAUSE_HOURS', 'HISTORY_LIMIT',
   'ONLY_UNKNOWN_CONTACTS', 'AGE_GATE', 'AGE_GATE_MESSAGE', 'AGE_GATE_DENY_MESSAGE',
   'AI_PROVIDER', 'GROQ_API_KEY', 'GROQ_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'ANTHROPIC_API_KEY', 'AI_MODEL',
-  'PAYMENT_MODE', 'CHECKOUT_MESSAGE', 'PUBLIC_URL', 'WEBHOOK_SECRET',
+  'PAYMENT_MODE', 'CHECKOUT_MESSAGE', 'PIX_MESSAGE', 'AUTO_TUNNEL', 'OMEGAPAY_PUBLIC_KEY', 'OMEGAPAY_SECRET_KEY', 'OMEGAPAY_EMAIL', 'OMEGAPAY_DOCUMENT', 'PUBLIC_URL', 'WEBHOOK_SECRET',
   'GATEWAY_CREATE_URL', 'GATEWAY_TOKEN', 'GATEWAY_AUTH_HEADER', 'GATEWAY_AUTH_PREFIX', 'GATEWAY_BODY',
   'GATEWAY_LINK_FIELD', 'GATEWAY_PIX_FIELD', 'GATEWAY_ID_FIELD',
   'WEBHOOK_REF_FIELD', 'WEBHOOK_ID_FIELD', 'WEBHOOK_STATUS_FIELD', 'WEBHOOK_PAID_VALUES',
 ];
-export const SECRET_FIELDS = ['GROQ_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'GATEWAY_TOKEN', 'WEBHOOK_SECRET'];
+export const SECRET_FIELDS = ['GROQ_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'GATEWAY_TOKEN', 'WEBHOOK_SECRET', 'OMEGAPAY_PUBLIC_KEY', 'OMEGAPAY_SECRET_KEY'];
 
 let settings = {};
 export function loadSettings() {
@@ -60,6 +60,7 @@ export const config = {
   },
   get ageGateDenyMessage() { return setting('AGE_GATE_DENY_MESSAGE', 'Tudo bem! Meu conteúdo é só para maiores de 18. Obrigada pela compreensão 💛'); },
   get checkoutMessage() { return setting('CHECKOUT_MESSAGE', 'Aqui está seu link para o *{plano}* ({preco}):\n{link}\n\nAssim que o pagamento cair, te mando o acesso aqui mesmo 💛'); },
+  get pixMessage() { return setting('PIX_MESSAGE', 'AUTO_TUNNEL', 'Pronto! Aqui está o Pix do *{plano}* ({preco}) 😏\nÉ só copiar o código abaixo e colar no app do seu banco. Assim que cair, te mando o acesso na hora 🔥'); },
   get port() { return num(setting('PORT'), 3000); },
   get adminPassword() { return setting('ADMIN_PASSWORD'); },
   get workHours() {

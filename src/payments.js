@@ -56,13 +56,64 @@ async function createChargeApi(plan, order) {
   return { link, pix, gatewayId };
 }
 
+
+// ---------- OmegaPay (Pix) ----------
+// Docs: https://app.omegapayments.com.br/docs/v1/endpoint/pix/receive
+const OMEGA_URL = 'https://app.omegapayments.com.br/api/v1/gateway/pix/receive';
+
+function nationalPhone(phone) {
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('55') && (d.length === 12 || d.length === 13)) d = d.slice(2);
+  return d.length >= 10 ? d : '';
+}
+
+async function createChargeOmega(plan, order) {
+  const pub = env('OMEGAPAY_PUBLIC_KEY');
+  const sec = env('OMEGAPAY_SECRET_KEY');
+  if (!pub || !sec) throw new Error('Chaves da OmegaPay não configuradas (painel → Pagamento)');
+  const email = env('OMEGAPAY_EMAIL');
+  if (!email) throw new Error('Defina o e-mail usado nas cobranças da OmegaPay (painel → Pagamento)');
+
+  const publicUrl = env('PUBLIC_URL').replace(/\/$/, '');
+  const client = { name: (order.name || '').trim().length >= 3 ? order.name.trim() : 'Cliente WhatsApp', email };
+  const phone = nationalPhone(order.phone);
+  if (phone) client.phone = phone;
+  if (env('OMEGAPAY_DOCUMENT')) client.document = env('OMEGAPAY_DOCUMENT');
+
+  const body = {
+    identifier: order.ref,
+    amount: Number(Number(plan.preco).toFixed(2)),
+    client,
+    products: [{ id: plan.id, name: plan.nome, quantity: 1, price: Number(Number(plan.preco).toFixed(2)), physical: false }],
+    metadata: { provider: 'WhatsBot', orderId: order.ref },
+  };
+  if (publicUrl) {
+    body.callbackUrl = `${publicUrl}/webhook/pagamento?secret=${encodeURIComponent(env('WEBHOOK_SECRET'))}`;
+    body.isStrictWebhookToken = true;
+  }
+
+  const res = await fetch(env('OMEGAPAY_API_URL', OMEGA_URL), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-public-key': pub, 'x-secret-key': sec },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.status === 'FAILED' || !data.pix?.code) {
+    const why = data.errorDescription || data.message || JSON.stringify(data.details || data).slice(0, 300);
+    throw new Error(`OmegaPay ${res.status}: ${why}`);
+  }
+  return { link: null, pix: data.pix.code, qrImage: data.pix.image || null, gatewayId: data.transactionId, webhookToken: data.webhookToken || null };
+}
+
 export function newRef() {
   return `wb_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
 }
 
 /** Cria a cobrança e devolve { link, pix, gatewayId } */
 export async function createCharge(plan, order) {
-  const mode = env('PAYMENT_MODE', 'link').toLowerCase();
+  const mode = env('PAYMENT_MODE', 'omegapay').toLowerCase();
+  if (mode === 'omegapay') return createChargeOmega(plan, order);
   if (mode === 'api') return createChargeApi(plan, order);
   if (!plan.checkoutUrl) throw new Error(`Plano "${plan.id}" sem checkoutUrl em knowledge/planos.json`);
   return { link: plan.checkoutUrl, pix: null, gatewayId: null };
@@ -70,6 +121,17 @@ export async function createCharge(plan, order) {
 
 /** Interpreta o webhook do gateway → { ref, paid } */
 export function parseWebhook(payload) {
+  if (env('PAYMENT_MODE', 'omegapay').toLowerCase() === 'omegapay' || (payload?.event && payload?.transaction)) {
+    const t = payload?.transaction || {};
+    const status = String(t.status || '').toLowerCase();
+    return {
+      ref: t.identifier ? String(t.identifier) : null,
+      gatewayId: t.id ? String(t.id) : null,
+      status: payload?.event || status,
+      paid: payload?.event === 'TRANSACTION_PAID' || status === 'completed',
+      token: payload?.token || null,
+    };
+  }
   const ref = get(payload, env('WEBHOOK_REF_FIELD', 'external_id'));
   const gatewayId = get(payload, env('WEBHOOK_ID_FIELD', 'id'));
   const status = String(get(payload, env('WEBHOOK_STATUS_FIELD', 'status')) ?? '').toLowerCase();

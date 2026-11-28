@@ -95,6 +95,10 @@ export function startServer(deps) {
         const payload = await readJson(req);
         const info = parseWebhook(payload);
         const order = store.findOrder(info);
+        if (order?.webhookToken && info.token !== order.webhookToken) {
+          console.log(`⚠️  Webhook com token inválido para o pedido ${order.ref} — ignorado`);
+          return send(res, 401, { ok: false });
+        }
         console.log(`💳 Webhook: ref=${info.ref} id=${info.gatewayId} status=${info.status} → ${order ? order.ref : 'pedido não encontrado'}`);
         if (order && info.paid && order.status !== 'pago') await deps.onPaid(order);
         else if (order && !info.paid) store.updateOrder(order.ref, { gatewayStatus: info.status });
@@ -103,6 +107,9 @@ export function startServer(deps) {
       if (route === 'GET /health') return send(res, 200, { ok: true });
 
       // ---- daqui pra baixo: painel ----
+      // Acesso vindo pelo túnel público: só com senha do painel definida.
+      const viaTunnel = Boolean(req.headers['cf-ray'] || req.headers['cf-connecting-ip']);
+      if (viaTunnel && !config.adminPassword) return send(res, 403, { error: 'Painel disponível só no computador do bot' });
       if (!authorized(req)) {
         res.writeHead(401, { 'www-authenticate': 'Basic realm="Painel do bot"' });
         return res.end('Senha necessária');

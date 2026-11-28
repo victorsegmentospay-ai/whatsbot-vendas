@@ -11,8 +11,8 @@ fi
 
 [ -f .env ] || cp .env.example .env
 
-if [ ! -d node_modules ]; then
-  echo "📦 Instalando dependências (só na primeira vez)..."
+if [ ! -d node_modules ] || [ package.json -nt node_modules/.package-lock.json ]; then
+  echo "📦 Instalando dependências..."
   npm install --no-fund --no-audit || { read -n 1 -s -r -p "Erro na instalação. Pressione uma tecla..."; exit 1; }
 fi
 

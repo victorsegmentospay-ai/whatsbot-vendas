@@ -18,6 +18,9 @@ import { generateReply } from './ai.js';
 import { getPlan, brl } from './plans.js';
 import { createCharge, newRef } from './payments.js';
 import { startServer } from './server.js';
+import { startTunnel } from './tunnel.js';
+import crypto from 'node:crypto';
+import { setting, saveSettings } from './config.js';
 import * as store from './store.js';
 
 // ---------- impede duas cópias rodando ao mesmo tempo ----------
@@ -55,7 +58,7 @@ const botSentIds = new Set(); // ids das mensagens que o próprio bot enviou
 const savedContacts = new Set(); // contatos salvos na agenda (para ONLY_UNKNOWN_CONTACTS)
 const buffers = new Map(); // jid -> { texts: [], timer }
 const busy = new Set(); // chats com resposta em andamento
-const status = { state: 'iniciando', qr: null, me: null, since: Date.now() };
+const status = { state: 'iniciando', qr: null, me: null, since: Date.now(), tunnelUrl: null };
 
 let sock;
 
@@ -163,13 +166,17 @@ async function sendCheckout(jid, planId) {
   const ref = newRef();
   try {
     const charge = await createCharge(plan, { ref, phone: chat.phone, name: chat.name });
-    store.createOrder({ ref, jid, planId: plan.id, plano: plan.nome, valor: plan.preco, phone: chat.phone, name: chat.name, link: charge.link || null, gatewayId: charge.gatewayId || null });
-    if (charge.link) {
-      const msg = config.checkoutMessage.replaceAll('{plano}', plan.nome).replaceAll('{preco}', brl(plan.preco)).replaceAll('{link}', charge.link);
-      await typeAndSend(jid, msg);
-    }
+    store.createOrder({ ref, jid, planId: plan.id, plano: plan.nome, valor: plan.preco, phone: chat.phone, name: chat.name, link: charge.link || null, gatewayId: charge.gatewayId || null, webhookToken: charge.webhookToken || null });
+    const fill = (t) => t.replaceAll('{plano}', plan.nome).replaceAll('{preco}', brl(plan.preco)).replaceAll('{link}', charge.link || '');
+    if (charge.link) await typeAndSend(jid, fill(config.checkoutMessage));
     if (charge.pix) {
-      if (!charge.link) await typeAndSend(jid, `Aqui está o Pix copia e cola do *${plan.nome}* (${brl(plan.preco)}) 👇`);
+      if (!charge.link) await typeAndSend(jid, fill(config.pixMessage));
+      if (charge.qrImage) {
+        try {
+          const sent = await sock.sendMessage(jid, { image: { url: charge.qrImage }, caption: 'QR Code do Pix' });
+          if (sent?.key?.id) botSentIds.add(sent.key.id);
+        } catch (e) { log('⚠️  Não consegui enviar a imagem do QR:', e.message); }
+      }
       await send(jid, charge.pix);
     }
     store.pushHistory(jid, 'assistant', `[link de pagamento do plano ${plan.nome} enviado]`, config.historyLimit);
@@ -373,5 +380,16 @@ startServer({
   pauseChat: (jid) => store.pause(jid, FOREVER),
   resumeChat: (jid) => store.resume(jid),
 });
+// Segredo do webhook: gera um automaticamente se não existir
+if (!setting('WEBHOOK_SECRET')) saveSettings({ WEBHOOK_SECRET: crypto.randomBytes(18).toString('base64url') });
+
+// Endereço público automático (túnel) quando não há PUBLIC_URL fixa
+if (!setting('PUBLIC_URL') && setting('AUTO_TUNNEL', 'true').toLowerCase() !== 'false' && setting('PAYMENT_MODE', 'omegapay') !== 'link') {
+  startTunnel(config.port, (url) => {
+    status.tunnelUrl = url;
+    if (url) process.env.PUBLIC_URL = url; else delete process.env.PUBLIC_URL;
+  });
+}
+
 if (!config.hasAnyKey) log('⚠️  Nenhuma chave de IA configurada. Abra o painel e cole sua chave grátis da Groq.');
 start();
