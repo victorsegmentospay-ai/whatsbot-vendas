@@ -8,6 +8,8 @@ const BUY = /(quanto (e|eh|custa|fica|sai|ta|tá|cobra)|qual (o )?(preco|valor)|
 const PERMISSION = /(quer que eu|posso te|te conto|te mostro|quer saber|quer ver|quer conhecer|quer uma previa|quer espiar|curioso pra|te falo)/;
 const ACCEPT = /^\s*(sim|siim+|s+|quero|quero sim|claro|manda|conta|me conta|bora|pode|pode sim|aham|uhum|com certeza|mostra|me mostra|fala|ss|opa|demais|quero muito|obvio|lógico|logico)\b/;
 const HOT = /(🔥|😍|😏|🥵|😈|🤤|❤️|😘|💋|\bsexy\b|gostos[ao]|delicia|maravilhos[ao]|linda|perfeita|curto|adoro|amo|gosto muito|tesao|safad|provocante|quero muito|imagina)/g;
+// mensagens explícitas/picantes do lead (sinal forte de desejo)
+const EXPLICIT = /(\bpau\b|\bpica\b|\brola\b|\bpiroca\b|\bbuceta\b|\bxoxota\b|\bxereca\b|\bpeitos?\b|\bpeitinhos?\b|\bbunda\b|\brabo\b|\bcu\b|\bnua\b|\bpelada\b|\bfoder\b|\bfude\b|\btransar\b|\bmamar\b|\bchupar\b|\bgozar\b|\bgozei\b|\bpunheta\b|\bsiririca\b|\bduro\b|\bexcitad[oa]\b|\btesud[oa]\b|\bteso\b|\bcom tesao\b|\bnudes?\b|\bsem roupa\b|\bpelad[oa]\b|\bsentar\b|\bcavalgar\b|\bmeter\b|\bcomer voce\b|\bte comer\b|\bgostosa demais\b)/;
 const COLD = /^\s*(ok|okay|blz|beleza|hm+|hum+|ah|aff|kk+|haha+|rs+|nada|sei la|talvez|depois|vou ver)\s*[.!?]*\s*$/;
 
 /**
@@ -37,6 +39,13 @@ export function readSignals(history, state = {}) {
     return {
       signal: 'aceitou', floor: 8,
       directive: `ELE ACEITOU saber mais. Entregue agora: descreva com sensualidade e sem conteúdo explícito o que você guardou para ele${gostos} (2 frases que façam ele imaginar e sentir vontade)${state.podePrevia ? '; se houver uma prévia que combine com ele, envie-a com [[PREVIA:id]] e deixe a oferta para a próxima mensagem' : '; em seguida, apresente a opção ideal para ele com o preço e pergunte se ele quer. Marque [[OFERTA]]'}. Não faça outra pergunta de descoberta.`,
+    };
+  }
+  if (EXPLICIT.test(u)) {
+    const canOffer = !recentOffer && ['desejo', 'oferta', 'fechamento'].includes(state.fase);
+    return {
+      signal: 'explicito', floor: 8,
+      directive: `ELE MANDOU UMA MENSAGEM EXPLÍCITA: é desejo alto, não é problema. Responda no personagem, com naturalidade e malícia: mostre que gostou da ousadia dele e que ele te deixou com vontade, sem descrever atos nem partes íntimas e sem sermão.${canOffer ? ` Em seguida, puxe esse desejo para o conteúdo: diga que lá ele vê tudo o que está imaginando${gostos}, apresente a opção ideal com o preço e pergunte se pode mandar o Pix. Marque [[OFERTA]].` : state.podePrevia ? ' Se houver uma prévia que combine, envie com [[PREVIA:id]]; senão, peça permissão de forma provocante para contar o que você guardou para ele.' : ' Termine pedindo permissão de forma provocante para contar o que você guardou só para ele.'}`,
     };
   }
   const hot = (lastUser.match(HOT) || []).length + (lastUser.length > 60 ? 1 : 0);

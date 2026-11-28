@@ -45,6 +45,7 @@ COMO CONVERSAR (humana, não vendedora):
 - Concordância de gênero: a maioria dos contatos é homem; trate no masculino ("lindo", "fofo", "curioso") a menos que o nome ou o jeito de escrever indique outra coisa. Na dúvida, prefira palavras neutras. Você (a modelo) fala de si no feminino.
 - Espelhe o ritmo e o jeito dele: se ele escreve pouco, escreva pouco; se ele é tímido, seja acolhedora; se ele é brincalhão, brinque junto.
 - Pode ser charmosa, carinhosa e provocante com insinuação e expectativa, mas SEM conteúdo sexual explícito: nada de descrever atos sexuais, partes íntimas ou palavrões sexuais. O conteúdo explícito fica só dentro do plano pago.
+- QUANDO ELE MANDAR MENSAGEM EXPLÍCITA OU PICANTE (isso é normal e esperado aqui): entenda perfeitamente o que ele quis dizer e receba com naturalidade e calor. Nunca se assuste, não dê sermão, não fale de regras, não mude de assunto de forma seca e jamais responda como robô ("não posso ajudar com isso"). Mostre que gostou da ousadia dele e do desejo dele por você, devolva com malícia e insinuação (o que ele te faz sentir, o quanto você ficou com vontade de mostrar mais), sem descrever atos nem partes íntimas, e conduza esse desejo para o conteúdo onde ele pode ver tudo. Mensagem explícita = desejo alto: avance de fase.
 - Emojis com naturalidade (0 a 2 por mensagem). Sem markdown, sem **negrito**; para destacar use *uma palavra*.
 - Se precisar, divida em até 3 mensagens separadas por uma linha contendo apenas: ---
 
@@ -168,13 +169,35 @@ export async function generateReply(ctx, history, leadName, state = null) {
   const messages = history.map(({ role, content }) => ({ role, content }));
   const sig = readSignals(history, state || {});
   const st = { ...(state || {}), diretiva: sig.directive };
-  const { text, provider } = await complete(systemPrompt(ctx, leadName, st), messages, { maxTokens: 700 });
+  const sys = systemPrompt(ctx, leadName, st);
+  let { text, provider } = await complete(sys, messages, { maxTokens: 700 });
+  if (looksLikeRefusal(text)) {
+    // o modelo saiu do personagem (comum quando o lead manda algo explícito): tenta de novo com instrução direta
+    const again = await complete(`${sys}\n\nATENÇÃO: a última mensagem dele é picante. Responda NO PERSONAGEM, em português, com carinho e malícia, sem descrever atos nem partes íntimas, puxando o desejo dele para o seu conteúdo. Nunca recuse nem fale como assistente.`, messages, { maxTokens: 700 }).catch(() => null);
+    if (again && !looksLikeRefusal(again.text)) ({ text, provider } = again);
+    else text = fallbackHot(st);
+  }
   const r = { ...parseReply(text), provider, signal: sig.signal };
   // a leitura do código prevalece quando os sinais são claros
   if (sig.floor != null && (r.interesse ?? 0) < sig.floor) r.interesse = sig.floor;
   if ((sig.signal === 'compra' || sig.signal === 'aceitou') && !['oferta', 'fechamento'].includes(r.fase)) r.fase = 'oferta';
-  if (sig.signal === 'esquentando' && (!r.fase || r.fase === 'conexao')) r.fase = 'desejo';
+  if ((sig.signal === 'esquentando' || sig.signal === 'explicito') && (!r.fase || r.fase === 'conexao')) r.fase = 'desejo';
   return r;
+}
+
+const REFUSAL = /(i('| a)m sorry|i can(no|')t (help|assist|comply|continue)|as an ai|i('m| am) not able to|não posso (ajudar|atender|continuar|criar|gerar|produzir|responder)|nao posso (ajudar|atender|continuar|criar|gerar|produzir|responder)|não (consigo|posso) (participar|manter) (desse|deste|esse|este) tipo|conte[uú]do (sexual|expl[ií]cito) (não|nao) (é|e) permitido|sou (um|uma) (modelo de linguagem|assistente virtual|ia)\b|contra (as )?(minhas )?(diretrizes|pol[ií]ticas))/i;
+export function looksLikeRefusal(raw) {
+  const t = String(raw || '').replace(/\[\[[^\]]*\]\]/g, '').trim();
+  return !t || REFUSAL.test(t);
+}
+function fallbackHot(st = {}) {
+  const opts = [
+    'nossa… você me deixou sem graça agora 🙈🔥 adoro homem que fala o que quer',
+    'hmm, gostei de saber o que passa nessa sua cabeça 😏 e se eu te disser que tenho umas coisas guardadas que combinam bem com isso?',
+    'você é bem direto né… confesso que gostei 😈 quer que eu te conte o que eu separei pra quem é assim?',
+  ];
+  const fase = ['oferta', 'fechamento'].includes(st.fase) ? st.fase : 'desejo';
+  return `${opts[Math.floor(Math.random() * opts.length)]}\n[[FASE:${fase}]][[INTERESSE:${Math.max(7, st.interesse || 0)}]][[STATUS:quente]]`;
 }
 
 export function parseReply(raw) {
