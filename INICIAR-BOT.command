@@ -23,7 +23,11 @@ fi
 caffeinate -dimsu -w $$ &
 
 while true; do
-  npm start
+  node src/index.js
+  if [ $? -eq 3 ]; then
+    read -n 1 -s -r -p "Pressione qualquer tecla para fechar..."
+    exit 0
+  fi
   echo "🔁 O bot parou. Reiniciando em 5 segundos (feche esta janela para encerrar)..."
   sleep 5
 done

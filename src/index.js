@@ -20,6 +20,22 @@ import { createCharge, newRef } from './payments.js';
 import { startServer } from './server.js';
 import * as store from './store.js';
 
+// ---------- impede duas cópias rodando ao mesmo tempo ----------
+const LOCK_FILE = 'data/bot.pid';
+fs.mkdirSync('data', { recursive: true });
+try {
+  const other = Number(fs.readFileSync(LOCK_FILE, 'utf8'));
+  if (other && other !== process.pid) {
+    process.kill(other, 0); // lança erro se o processo não existe
+    console.error(`⚠️  O bot já está rodando (processo ${other}). Feche esta janela: só pode haver uma cópia aberta.`);
+    process.exit(3);
+  }
+} catch { /* sem trava ou processo antigo morto */ }
+fs.writeFileSync(LOCK_FILE, String(process.pid));
+const releaseLock = () => { try { if (Number(fs.readFileSync(LOCK_FILE, 'utf8')) === process.pid) fs.rmSync(LOCK_FILE); } catch {} };
+process.on('exit', releaseLock);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(0));
+
 const logger = pino({ level: 'silent' });
 const log = (...a) => console.log(new Date().toLocaleTimeString('pt-BR'), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
