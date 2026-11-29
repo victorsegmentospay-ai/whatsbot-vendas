@@ -41,6 +41,7 @@ function parseMoney(text) {
   const v = Number(m[1].replace(',', '.'));
   return v > 0 ? Math.round(v * 100) / 100 : null;
 }
+const CATCHUP_SECONDS = 12 * 3600;
 const STATED_ADULT = /(tenho\s+(1[89]|[2-9]\d)\s*(anos)?\b|^\s*(1[89]|[2-9]\d)\s*anos?\s*[.!]*\s*$|sou maior( de idade)?\b|\bsou de maior\b)/i;
 const STATED_MINOR = /(tenho\s+(1[0-7])\s*(anos)?\b|\b(1[0-7])\s*anos\b|sou menor( de idade)?\b|menor de idade)/i;
 const NO = /^\s*(n|n[aã]o|nao|nop|menor|sou menor|tenho 1[0-7]|1[0-7]|no)(?![a-z0-9])/i;
@@ -536,12 +537,23 @@ export class Agent {
     for (const msg of messages) {
       const jid = msg.key.remoteJid;
       if (ignoredJid(jid)) continue;
-      if (Number(msg.messageTimestamp) < this.startTs - 30) continue;
+      const ts = Number(msg.messageTimestamp) || 0;
       const text = extractText(msg);
+      const offline = ts < this.startTs - 30; // chegou enquanto o bot estava desligado/sem conexão
 
-      if (msg.key.fromMe) { await this.handleOwnMessage(msg, jid, text); continue; }
-      if (type !== 'notify' || !text) continue;
+      if (msg.key.fromMe) { if (!offline) await this.handleOwnMessage(msg, jid, text); continue; }
+      // mensagens recebidas com o bot fora do ar: responde as das últimas 12h (as mais antigas ficam sem resposta automática)
+      if (ts < Date.now() / 1000 - CATCHUP_SECONDS) continue;
+      if (!['notify', 'append'].includes(type) || !text) continue;
       if (!this.cfg.active) continue;
+      {
+        const c0 = this.store.getChat(jid);
+        const seen = c0.seenIds || [];
+        if (msg.key.id && seen.includes(msg.key.id)) continue;
+        if (offline && ts * 1000 <= (c0.lastInAt || (c0.history?.length ? c0.lastAt : 0) || 0)) continue; // já estava no histórico
+        this.store.updateChat(jid, { seenIds: [...seen.slice(-40), msg.key.id].filter(Boolean), lastInAt: ts * 1000 }, false);
+        if (offline) this.log(`📥 Mensagem recebida com o bot fora do ar (${new Date(ts * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`);
+      }
 
       const phone = phoneOf(msg.key);
       if (this.cfg.ownerNumber && phone === this.cfg.ownerNumber) continue;
@@ -597,6 +609,18 @@ export class Agent {
     }
   }
 
+  /** Ao conectar: responde conversas que ficaram com a última mensagem do lead sem resposta (até 12h). */
+  catchUp() {
+    if (!this.cfg.active || this.status.state !== 'conectado') return;
+    const limit = Date.now() - CATCHUP_SECONDS * 1000;
+    const pend = Object.entries(this.store.allChats() || {}).filter(([jid, c]) =>
+      c?.history?.at(-1)?.role === 'user' && (c.lastAt || 0) > limit && !this.store.isPaused(jid)
+      && !this.busy.has(jid) && !this.buffers.has(jid) && c.status !== 'bloqueado');
+    if (!pend.length) return;
+    this.log(`📥 ${pend.length} conversa(s) sem resposta: respondendo agora`);
+    pend.forEach(([jid], i) => setTimeout(() => this.flush(jid).catch((e) => this.log('❌', e.message)), i * 4000));
+  }
+
   // ---------- aprendizado ----------
   async learnNow(opts) {
     if (this.learning) return { analyzed: 0, busy: true };
@@ -635,6 +659,7 @@ export class Agent {
         clearTimeout(this.downTimer);
         Object.assign(this.status, { state: 'conectado', qr: null, me: sock.user?.id?.split(':')[0] || null, since: Date.now() });
         this.log(`✅ Conectado (${this.status.me})`);
+        setTimeout(() => this.catchUp(), 8000);
       }
       if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
