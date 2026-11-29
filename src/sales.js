@@ -59,6 +59,11 @@ export function readSignals(history, state = {}) {
       directive: `SINAL DE COMPRA. Nesta resposta faça a OFERTA: em uma frase desperte vontade pelo conteúdo que combina com ele${gostos}, apresente a opção que você recomenda para ele com o preço (pode citar as outras em seguida, de forma breve) e pergunte se pode mandar o Pix. Marque [[OFERTA]]. Não faça pergunta de descoberta.`,
     };
   }
+  const SHOW = (por) => ({
+    signal: 'mostrar_previa', floor: 8,
+    directive: `${por} O sistema vai ENVIAR UMA PRÉVIA logo depois da sua mensagem. Responda curtinho (1 ou 2 balões), com malícia, anunciando que vai mostrar uma coisinha só pra ele (ex.: "então olha isso… mas é só pra vc, hein 🙈"). Não use [[PREVIA]], não faça oferta e não faça pergunta agora.`,
+  });
+  if (PERMISSION.test(a) && ACCEPT.test(u) && state.podePrevia) return SHOW('ELE ACEITOU ver o que você guardou.');
   if (PERMISSION.test(a) && ACCEPT.test(u)) {
     return {
       signal: 'aceitou', floor: 8,
@@ -92,6 +97,7 @@ export function readSignals(history, state = {}) {
       directive: `ELE JÁ VIU A PRÉVIA. Agora é fechamento direto: reaja ao que ele disse em uma frase com malícia, diga que no seu cantinho tem muito mais daquilo${gostos}, apresente a opção ideal com o preço e pergunte direto se pode mandar o Pix. Marque [[OFERTA]]. Não mande outra prévia.`,
     };
   }
+  if (EXPLICIT.test(u) && state.podePrevia && !ofertas) return SHOW('ELE MANDOU UMA MENSAGEM PICANTE: é desejo alto. Receba com malícia e naturalidade, sem sermão.');
   if (EXPLICIT.test(u)) {
     const canOffer = !recentOffer && ['desejo', 'oferta', 'fechamento'].includes(state.fase);
     return {
@@ -117,6 +123,10 @@ export function readSignals(history, state = {}) {
       signal: 'esquentar', floor: 6,
       directive: `JÁ DEU DE PAPO DE CONEXÃO: hora de esquentar. Responda o que ele disse em uma frase curta (se ele contou algo ruim, acolha rapidinho e diga que quer melhorar o dia dele). Depois puxe o assunto para você de um jeito provocante, criando curiosidade sobre o seu conteúdo${gostos} (ex.: "tava aqui deitadinha pensando numas coisinhas que eu gravei… 🙈"), e termine pedindo permissão para contar ou mostrar (ex.: "quer saber o que é?"). Não faça pergunta genérica sobre a vida dele.`,
     };
+  }
+  // momento certo de mostrar a prévia por conta própria: já há desejo e ainda não houve oferta
+  if (state.podePrevia && !ofertas && (state.fase === 'desejo' || (state.interesse ?? 0) >= 7) && (state.msgsLead || 0) >= 3) {
+    return SHOW('ELE JÁ ESTÁ COM VONTADE: hora de mostrar um gostinho.');
   }
   if (!recentOffer && (state.interesse ?? 0) >= 8 && state.ofertas === 0) {
     return { signal: 'quente', floor: 8, directive: 'ELE ESTÁ QUENTE e você ainda não ofereceu. Faça a OFERTA da opção ideal para ele nesta resposta, com carinho, e marque [[OFERTA]].' };

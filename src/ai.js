@@ -184,7 +184,7 @@ export async function generateReply(ctx, history, leadName, state = null) {
   // a leitura do código prevalece quando os sinais são claros
   if (sig.floor != null && (r.interesse ?? 0) < sig.floor) r.interesse = sig.floor;
   if ((sig.signal === 'compra' || sig.signal === 'aceitou') && !['oferta', 'fechamento'].includes(r.fase)) r.fase = 'oferta';
-  if (['esquentando', 'explicito', 'esquentar'].includes(sig.signal) && (!r.fase || r.fase === 'conexao')) r.fase = 'desejo';
+  if (['esquentando', 'explicito', 'esquentar', 'mostrar_previa'].includes(sig.signal) && (!r.fase || r.fase === 'conexao')) r.fase = 'desejo';
   return r;
 }
 

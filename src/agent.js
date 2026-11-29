@@ -475,7 +475,7 @@ export class Agent {
         this.store.updateChat(jid, { age: 'ok' }, false);
         this.log(`✅ ${this.label(chat, jid)} confirmou 18+ na conversa`);
       }
-      if (r.signal === 'pediu_previa') r.preview = this.previewFor(this.store.getChat(jid)) || r.preview;
+      if (['pediu_previa', 'mostrar_previa'].includes(r.signal)) r.preview = this.previewFor(this.store.getChat(jid)) || r.preview;
       if (r.mimo && !r.checkout) {
         const mp = getPlan(this.dir, r.mimo) || loadPlans(this.dir).find((p) => p.tipo === 'mimo');
         if (mp) this.store.updateChat(jid, { mimoPending: mp.id, mimoAsks: 0 }, false);
