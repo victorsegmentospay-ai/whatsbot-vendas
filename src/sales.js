@@ -16,6 +16,7 @@ const ASK_PREVIEW = /(previa|amostra|degustacao|palhinha|gostinho|deixa eu ver|m
 const STALL = /(vou pensar|vou ver|depois (eu )?(vejo|compro|falo|te falo|te chamo)|mais tarde|outro dia|amanha|semana que vem|quando (der|sobrar|receber|cair o salario)|agora nao|agr nao|to sem (grana|dinheiro)|sem (grana|dinheiro)|nao tenho (grana|dinheiro)|ta caro|muito caro|caro demais|carinho demais|nao sei|sei la|talvez)/;
 const MIMO_TALK = /(mimo|mimar|presentinho|presente pra (voce|vc)|te agradar|te dar um (pix|presente|agrado)|agradinho|agrado|caixinha|doar|contribuir|te ajudar)/;
 const NO = /^\s*(nao|n|nn|nao quero|nao obrigado|nao vlw|dispenso|nem|nao rola|to fora|passo)\b/;
+const NOT_RECEIVED = /(cade|kd|nao (chegou|veio|apareceu|abriu|carregou|recebi|vi nada|consigo ver|ta abrindo)|chegou nada|veio nada|apareceu nada|nada aqui|onde (ta|esta)|tela preta|so aparece)/;
 const COLD = /^\s*(ok|okay|blz|beleza|hm+|hum+|ah|aff|kk+|haha+|rs+|nada|sei la|talvez|depois|vou ver)\s*[.!?]*\s*$/;
 
 /**
@@ -41,6 +42,13 @@ export function readSignals(history, state = {}) {
     return { signal: 'mimo', floor: 8, directive: 'ELE QUER TE DAR UM MIMO. Agradeça com carinho e malícia, diga o que ele ganha em troca e pergunte quanto ele quer te dar. Marque [[MIMO:id]]. Se ele já disse o valor, marque [[CHECKOUT:id:VALOR]].' };
   }
   const MAX_OFERTAS = 3;
+  // a prévia não apareceu para ele: reenvia uma vez
+  if (state.previaRecente && NOT_RECEIVED.test(u)) {
+    return {
+      signal: 'reenviar_previa', floor: null,
+      directive: 'ELE DISSE QUE A PRÉVIA NÃO CHEGOU/NÃO APARECEU. Peça desculpa de um jeito fofo e diga que vai mandar de novo agora (ex.: "ai, acho que não foi 🙈 pera que te mando de novo"). Um balão só, sem oferta e sem pergunta. O sistema reenvia a prévia logo depois.',
+    };
+  }
   if (ASK_PREVIEW.test(u) && !BUY.test(u.replace(ASK_PREVIEW, ''))) {
     if (state.podePrevia) {
       return {

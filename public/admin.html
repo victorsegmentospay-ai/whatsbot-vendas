@@ -188,7 +188,7 @@
         <div class="grid g2" style="margin-top:12px">
           <div><label>Descrição para o agente (opcional, vale para os arquivos deste envio)</label><input id="pvLegenda" placeholder="Ex.: foto de lingerie vermelha, rosto escondido"></div>
           <div><label>Quando usar (opcional)</label><input id="pvQuando" placeholder="Ex.: quando ele falar que gosta de lingerie"></div>
-          <div><label class="switch" style="margin-top:8px"><input type="checkbox" id="pvOnce" checked><span class="tr"></span><span>Visualização única (some depois de vista)</span></label></div>
+          <input type="hidden" id="pvOnce" value="">
         </div>
         <div id="pvQueue" style="margin-top:12px"></div>
         <div class="row" style="margin-top:12px"><button class="btn" id="pvBtn" onclick="uploadPreviews()">Enviar prévias</button></div>
@@ -593,7 +593,6 @@ function renderPreviews() {
       <div style="margin-top:10px"><label>Descrição</label><input value="${esc(p.legenda)}" placeholder="Sem descrição: o agente só sabe que é ${p.tipo === 'video' ? 'um vídeo' : 'uma foto'}" onchange="previewUpdate('${p.id}',{legenda:this.value})"></div>
       <div style="margin-top:8px"><label>Quando usar</label><input value="${esc(p.quando)}" onchange="previewUpdate('${p.id}',{quando:this.value})"></div>
       <div class="row" style="margin-top:10px;justify-content:space-between">
-        <label class="switch"><input type="checkbox" ${p.unica ? 'checked' : ''} onchange="previewUpdate('${p.id}',{unica:this.checked})"><span class="tr"></span><span style="font-size:12px">Visualização única</span></label>
         <button class="btn ${p.id === defId ? '' : 'ghost'} sm" onclick="setDefaultPreview('${p.id}')" title="Enviada quando o lead pedir prévia">${p.id === defId ? '⭐ Padrão' : '☆ Tornar padrão'}</button>
         <button class="btn danger sm" onclick="previewRemove('${p.id}')">Remover</button>
       </div>
@@ -618,7 +617,7 @@ function renderQueue() {
 }
 function uploadOne(it) {
   return new Promise((resolve) => {
-    const p = new URLSearchParams({ nome: it.f.name, legenda: $('#pvLegenda').value, quando: $('#pvQuando').value, unica: $('#pvOnce').checked ? 'true' : 'false' });
+    const p = new URLSearchParams({ nome: it.f.name, legenda: $('#pvLegenda').value, quando: $('#pvQuando').value, unica: 'false' });
     const x = new XMLHttpRequest();
     x.open('POST', '/api/agent/previas' + q() + '&' + p.toString());
     x.setRequestHeader('content-type', 'application/octet-stream');

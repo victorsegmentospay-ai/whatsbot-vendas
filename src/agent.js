@@ -175,6 +175,7 @@ export class Agent {
       ofertas: chat.offers || 0, ultimaOfertaHa: chat.lastOfferMsg != null ? (chat.msgCount || 0) - chat.lastOfferMsg : null,
       gostos: (chat.gostos || []).join(', '),
       previasEnviadas: (chat.previews || []).length, previasLimite: this.cfg.previewLimit,
+      previaRecente: Boolean(chat.lastPreviewId && Date.now() - (chat.lastPreviewAt || 0) < 30 * 60_000 && chat.previewResentFor !== chat.lastPreviewId),
       temMimo: loadPlans(this.dir).some((p) => p.tipo === 'mimo'),
       podePrevia: (chat.previews || []).length < this.cfg.previewLimit && previewsForPrompt(this.dir, chat.previews || []) !== '',
       chamadaPendente: chat.callPending || null,
@@ -218,12 +219,13 @@ export class Agent {
     this.nextSendAt = at + rand(900, 1600);
     if (at > now) await sleep(at - now);
     const mimetype = p.tipo === 'video' ? (p.mime === 'video/3gpp' ? 'video/3gpp' : 'video/mp4') : p.mime;
-    const msg = { [p.tipo]: { url: p.path }, mimetype, ...(p.unica ? { viewOnce: true } : {}) };
+    // enviada como mídia normal: a visualização única enviada por aparelho conectado não aparece em muitos celulares
+    const msg = { [p.tipo]: { url: p.path }, mimetype };
     const out = await this.sock.sendMessage(jid, msg);
     if (out?.key?.id) this.botSentIds.add(out.key.id);
-    this.store.updateChat(jid, { previews: [...sent, id] }, false);
+    this.store.updateChat(jid, { previews: sent.includes(id) ? sent : [...sent, id], lastPreviewId: id, lastPreviewAt: Date.now() }, false);
     this.store.pushHistory(jid, 'assistant', `[enviei a prévia ${p.tipo === 'video' ? 'em vídeo' : 'em foto'}: ${p.legenda || id}]`, this.cfg.historyLimit);
-    this.log(`🖼️  Prévia ${id} enviada para ${this.label(chat, jid)}${p.unica ? ' (visualização única)' : ''}`);
+    this.log(`🖼️  Prévia ${id} enviada para ${this.label(chat, jid)}`);
     return true;
   }
 
@@ -475,13 +477,17 @@ export class Agent {
         this.store.updateChat(jid, { age: 'ok' }, false);
         this.log(`✅ ${this.label(chat, jid)} confirmou 18+ na conversa`);
       }
+      if (r.signal === 'reenviar_previa') {
+        const c = this.store.getChat(jid);
+        if (c.lastPreviewId) { r.preview = c.lastPreviewId; r.forcePreview = true; this.store.updateChat(jid, { previewResentFor: c.lastPreviewId }, false); }
+      }
       if (['pediu_previa', 'mostrar_previa'].includes(r.signal)) r.preview = this.previewFor(this.store.getChat(jid)) || r.preview;
       if (r.mimo && !r.checkout) {
         const mp = getPlan(this.dir, r.mimo) || loadPlans(this.dir).find((p) => p.tipo === 'mimo');
         if (mp) this.store.updateChat(jid, { mimoPending: mp.id, mimoAsks: 0 }, false);
       }
       if (r.preview) {
-        try { await this.sendPreview(jid, r.preview); } catch (e) { this.log('⚠️  Falha ao enviar prévia:', e.message); }
+        try { await this.sendPreview(jid, r.preview, { force: Boolean(r.forcePreview) }); } catch (e) { this.log('⚠️  Falha ao enviar prévia:', e.message); }
       }
       if (r.agenda) {
         this.store.updateChat(jid, { callRequested: r.agenda }, false);
