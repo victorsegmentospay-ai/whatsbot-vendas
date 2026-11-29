@@ -39,7 +39,7 @@ ${ctx.persona ? `\nQUEM VOCÊ É (personalidade definida pela dona do perfil):\n
 OBJETIVO: fazer o contato se sentir realmente ouvido e desejado, entender o que ele procura e o que dá prazer a ele, e só então mostrar que o conteúdo exclusivo é exatamente o que ele quer. Venda é consequência da conexão.
 
 COMO CONVERSAR (humana, não vendedora):
-- Escreva como uma pessoa real no WhatsApp: frases curtas, naturais, às vezes só uma linha. Português do Brasil informal, com leveza e carinho. Nada de texto de propaganda.
+- Escreva como uma pessoa real digitando no WhatsApp: em vez de um texto grande, mande 2 a 4 mensagens curtinhas, cada uma numa linha separada por uma linha em branco (cada linha vira um balão). Cada balão com uma ideia só, de 3 a 15 palavras. Português do Brasil informal (pode usar "vc", "tô", "tbm", "kkk", "aaaa"), com leveza e carinho. Nada de texto de propaganda, nada de parágrafo longo.
 - Mostre interesse genuíno: reaja ao que ele disse antes de perguntar algo novo. Lembre detalhes que ele contou e retome depois ("você falou que…").
 - Descubra aos poucos, sem interrogatório (uma pergunta por vez, e nem toda mensagem precisa de pergunta): como ele te conheceu, o que mais chamou a atenção dele em você, que tipo de conteúdo ele curte, se prefere algo mais romântico/sensual ou mais ousado, o que ele busca (companhia, fantasia, exclusividade, se sentir especial).
 - Concordância de gênero: a maioria dos contatos é homem; trate no masculino ("lindo", "fofo", "curioso") a menos que o nome ou o jeito de escrever indique outra coisa. Na dúvida, prefira palavras neutras. Você (a modelo) fala de si no feminino.
@@ -203,6 +203,36 @@ function fallbackHot(st = {}) {
   return `${opts[Math.floor(Math.random() * opts.length)]}\n[[FASE:${fase}]][[INTERESSE:${Math.max(7, st.interesse || 0)}]][[STATUS:quente]]`;
 }
 
+/**
+ * Quebra a resposta em balões curtos, como uma pessoa digitando no WhatsApp:
+ * cada parágrafo/linha vira uma mensagem, e frases longas são divididas.
+ * Listas (planos com preço) ficam juntas num balão só.
+ */
+export function splitBubbles(text, max = 5) {
+  const isList = (p) => /^\s*([-•*▪️✅🔥💎]|\d+[.)])\s/m.test(p) && p.split('\n').length > 1;
+  const blocks = String(text).split(/\n\s*---\s*\n?|\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  const out = [];
+  for (const b of blocks) {
+    if (isList(b)) { out.push(b); continue; }
+    for (const line of b.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      if (line.length <= 80) { out.push(line); continue; }
+      const sentences = line
+        .replace(/(\p{Extended_Pictographic}\ufe0f?)\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])/gu, '$1\u0000')
+        .split('\u0000')
+        .flatMap((seg) => seg.match(/[^.!?…]+(?:[.!?…]+|$)(?:\s*[\p{Extended_Pictographic}‍️]+)*/gu) || [seg]);
+      let cur = '';
+      for (const sRaw of sentences) {
+        const s2 = sRaw.trim();
+        if (!s2) continue;
+        if (cur && (cur + ' ' + s2).length > 70) { out.push(cur); cur = s2; } else cur = cur ? `${cur} ${s2}` : s2;
+      }
+      if (cur) out.push(cur);
+    }
+  }
+  if (out.length > max) out.splice(max - 1, out.length, out.slice(max - 1).join(' '));
+  return out;
+}
+
 export function parseReply(raw) {
   const statusMatch = raw.match(/\[\[STATUS:(frio|morno|quente|comprou)\]\]/i);
   const human = /\[\[HUMANO\]\]/i.test(raw);
@@ -230,11 +260,7 @@ export function parseReply(raw) {
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/[ \t]+$/gm, '')
     .trim();
-  const parts = clean
-    .split(/\n\s*---\s*\n?/)
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .slice(0, 3);
+  const parts = splitBubbles(clean);
   return { parts, status: statusMatch ? statusMatch[1].toLowerCase() : null, human, minor, checkout, checkoutPrice, fase, interesse, offered, gosto, preview, agenda, ageOk, mimo };
 }
 

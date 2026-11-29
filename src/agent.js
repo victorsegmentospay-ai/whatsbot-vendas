@@ -150,7 +150,7 @@ export class Agent {
   async typeAndSend(jid, text, first = true) {
     // ritmo humano: um tempinho para "ler", depois "digitando" proporcional ao texto
     if (first) await sleep(rand(800, 2200));
-    const typingMs = Math.min(10000, Math.max(1800, text.length * rand(45, 65)));
+    const typingMs = Math.min(9000, Math.max(first ? 1600 : 1100, text.length * rand(45, 65)));
     try {
       await this.sock.presenceSubscribe(jid);
       await this.sock.sendPresenceUpdate('composing', jid);
