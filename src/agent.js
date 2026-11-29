@@ -609,6 +609,58 @@ export class Agent {
     }
   }
 
+  /**
+   * Recapitulação: o WhatsApp manda o histórico recente das conversas quando o aparelho é conectado
+   * (QR Code). Aqui o bot procura conversas em que a última mensagem é do lead (até 12h) e que ninguém
+   * respondeu — nem o bot, nem você pelo celular — e responde agora.
+   */
+  async onHistory({ messages = [], syncType }) {
+    if (!this.cfg.active || !messages.length) return;
+    const limit = Date.now() / 1000 - CATCHUP_SECONDS;
+    const byChat = new Map();
+    for (const m of messages) {
+      const jid = m.key?.remoteJid;
+      if (ignoredJid(jid)) continue;
+      if ((Number(m.messageTimestamp) || 0) < limit) continue;
+      if (!byChat.has(jid)) byChat.set(jid, []);
+      byChat.get(jid).push(m);
+    }
+    const all = this.store.allChats() || {};
+    let n = 0;
+    for (const [jid0, msgs] of byChat) {
+      msgs.sort((a, b) => Number(a.messageTimestamp) - Number(b.messageTimestamp));
+      const last = msgs.at(-1);
+      if (last.key.fromMe) continue; // a última palavra já foi sua ou do bot
+      const alt = msgs.map((m) => m.key.remoteJidAlt).find(Boolean);
+      const jid = all[jid0] ? jid0 : (alt && all[alt] ? alt : jid0);
+      const phone = phoneOf(last.key);
+      if (this.cfg.ownerNumber && phone === this.cfg.ownerNumber) continue;
+      if (this.cfg.onlyUnknown && this.savedContacts.has(jidNormalizedUser(jid))) continue;
+      const chat = this.store.getChat(jid);
+      if (this.store.isPaused(jid) || chat.status === 'bloqueado' || this.busy.has(jid) || this.buffers.has(jid)) continue;
+      const pend = [];
+      for (let i = msgs.length - 1; i >= 0 && !msgs[i].key.fromMe; i--) pend.unshift(msgs[i]);
+      const known = chat.lastInAt || (chat.history?.length ? chat.lastAt : 0) || 0;
+      const seen = chat.seenIds || [];
+      const novos = pend.filter((m) => !seen.includes(m.key.id) && Number(m.messageTimestamp) * 1000 > known);
+      const texts = novos.map(extractText).filter(Boolean);
+      if (!texts.length) continue;
+      this.store.updateChat(jid, {
+        name: last.pushName || chat.name, phone: phone || chat.phone,
+        seenIds: [...seen, ...novos.map((m) => m.key.id)].filter(Boolean).slice(-40),
+        lastInAt: Number(last.messageTimestamp) * 1000,
+      }, false);
+      if (chat.status === 'novo') { this.store.updateChat(jid, { status: 'frio' }); this.store.logLead(jid, 'novo', texts.join(' ').slice(0, 200)); }
+      this.store.pushHistory(jid, 'user', texts.join('\n'), this.cfg.historyLimit);
+      setTimeout(() => this.flush(jid).catch((e) => this.log('❌', e.message)), 3000 + n * 4000);
+      n += 1;
+    }
+    if (n) {
+      this.log(`📥 Recapitulação: ${n} conversa(s) com mensagens sem resposta — respondendo agora`);
+      notify('sistema', `📥 ${this.name}: recapitulação`, `${n} conversa(s) que ficaram sem resposta estão sendo respondidas agora.`, { agente: this.name }).catch(() => {});
+    }
+  }
+
   /** Ao conectar: responde conversas que ficaram com a última mensagem do lead sem resposta (até 12h). */
   catchUp() {
     if (!this.cfg.active || this.status.state !== 'conectado') return;
@@ -692,6 +744,7 @@ export class Agent {
     sock.ev.on('contacts.upsert', addContacts);
     sock.ev.on('contacts.update', addContacts);
     sock.ev.on('messages.upsert', (ev) => this.onMessages(ev).catch((e) => this.log('❌', e.message)));
+    sock.ev.on('messaging-history.set', (ev) => this.onHistory(ev).catch((e) => this.log('❌ Recapitulação:', e.message)));
   }
 
   async stop({ logout = false } = {}) {

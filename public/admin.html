@@ -137,6 +137,7 @@
             </div>
             <div class="row" style="margin-top:14px">
               <button class="btn ghost sm" onclick="agentAction('reconnect')">🔄 Reconectar</button>
+              <button class="btn ghost sm" onclick="if(confirm('Recapitular conversas: o WhatsApp do bot vai ser reconectado e vai aparecer um novo QR Code para você escanear com o celular do bot (WhatsApp → Aparelhos conectados → Conectar aparelho). Ao conectar, o bot lê as mensagens recentes e responde quem ficou sem resposta nas últimas 12 horas. Continuar?')) agentAction('logout')" title="Reconecta o WhatsApp e responde as mensagens que ficaram sem resposta (até 12h)">📥 Recapitular conversas</button>
               <button class="btn ghost sm" onclick="if(confirm('Desconectar este número? Será preciso escanear um novo QR Code.')) agentAction('logout')">🔌 Trocar número</button>
               <button class="btn danger sm" onclick="removeAgent()">Remover agente</button>
             </div>
