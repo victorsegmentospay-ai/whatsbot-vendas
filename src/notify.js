@@ -61,7 +61,7 @@ export async function notify(tipo, titulo, corpo, extra = {}) {
   const devices = listDevices();
   if (!devices.length) return 0;
   const { pub, priv } = appKeys();
-  webpush.setVapidDetails('mailto:alertas@whatsbot.local', pub, priv);
+  webpush.setVapidDetails(APP_URL.replace(/\/$/, ''), pub, priv);
   const payload = JSON.stringify({ ...ev, base: process.env.PUBLIC_URL || '' });
   let ok = 0;
   const dead = [];
