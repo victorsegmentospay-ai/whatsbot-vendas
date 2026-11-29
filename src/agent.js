@@ -520,7 +520,7 @@ export class Agent {
     if (this.botSentIds.has(msg.key.id)) return;
     const cmd = (text || '').trim().toLowerCase();
     if (cmd === '!bot' || cmd === '!pausar') {
-      if (cmd === '!bot') this.store.resume(jid); else this.store.pause(jid, FOREVER);
+      if (cmd === '!bot') { this.store.resume(jid); if (this.store.getChat(jid).history?.at(-1)?.role === 'user') setTimeout(() => this.flush(jid).catch(() => {}), 1500); } else this.store.pause(jid, FOREVER);
       this.log(cmd === '!bot' ? `▶️  Bot reativado em ${jid}` : `⏸️  Bot pausado em ${jid}`);
       try { await this.sock.sendMessage(jid, { delete: msg.key }); } catch {}
       return;
@@ -561,7 +561,12 @@ export class Agent {
       const chat = this.store.getChat(jid);
       this.store.updateChat(jid, { name: msg.pushName || chat.name, phone: phone || chat.phone });
       if (this.cfg.onlyUnknown && this.savedContacts.has(jidNormalizedUser(jid))) continue;
-      if (this.store.isPaused(jid) || !isWithinWorkHours(this.cfg)) continue;
+      if (this.store.isPaused(jid) || !isWithinWorkHours(this.cfg)) {
+        // não responde agora, mas guarda a mensagem: assim nada se perde quando a conversa for retomada
+        this.store.pushHistory(jid, 'user', text, this.cfg.historyLimit);
+        this.log(`📝 ${msg.pushName || jid}: mensagem guardada (${this.store.isPaused(jid) ? 'conversa pausada' : 'fora do horário'})`);
+        continue;
+      }
 
       this.log(`💬 ${msg.pushName || jid}: ${text.slice(0, 80).replace(/\d[\d.\-\/ ]{9,}\d/g, "[número oculto]")}`);
       try { await this.sock.readMessages([msg.key]); } catch {}
@@ -640,11 +645,24 @@ export class Agent {
       if (this.store.isPaused(jid) || chat.status === 'bloqueado' || this.busy.has(jid) || this.buffers.has(jid)) continue;
       const pend = [];
       for (let i = msgs.length - 1; i >= 0 && !msgs[i].key.fromMe; i--) pend.unshift(msgs[i]);
-      const known = chat.lastInAt || (chat.history?.length ? chat.lastAt : 0) || 0;
+      // o que já está salvo no histórico não entra de novo
+      const h = chat.history || [];
+      const lastStored = h.at(-1);
+      const lastAt = lastStored?.at || 0;
+      const storedUser = lastStored?.role === 'user' ? lastStored.content : '';
       const seen = chat.seenIds || [];
-      const novos = pend.filter((m) => !seen.includes(m.key.id) && Number(m.messageTimestamp) * 1000 > known);
+      const novos = pend.filter((m) => {
+        const t = extractText(m);
+        if (!t) return false;
+        if (storedUser.includes(t)) return false;
+        return Number(m.messageTimestamp) * 1000 > lastAt || !h.length || lastStored?.role === 'user';
+      });
       const texts = novos.map(extractText).filter(Boolean);
-      if (!texts.length) continue;
+      if (!texts.length) {
+        // nada novo, mas a última mensagem salva é do lead e ninguém respondeu: responde também
+        if (lastStored?.role === 'user') { setTimeout(() => this.flush(jid).catch((e) => this.log('❌', e.message)), 3000 + n * 4000); n += 1; }
+        continue;
+      }
       this.store.updateChat(jid, {
         name: last.pushName || chat.name, phone: phone || chat.phone,
         seenIds: [...seen, ...novos.map((m) => m.key.id)].filter(Boolean).slice(-40),
@@ -663,7 +681,7 @@ export class Agent {
 
   /** Ao conectar: responde conversas que ficaram com a última mensagem do lead sem resposta (até 12h). */
   catchUp() {
-    if (!this.cfg.active || this.status.state !== 'conectado') return;
+    if (!this.cfg.active || this.status.state !== 'conectado' || !isWithinWorkHours(this.cfg)) return;
     const limit = Date.now() - CATCHUP_SECONDS * 1000;
     const pend = Object.entries(this.store.allChats() || {}).filter(([jid, c]) =>
       c?.history?.at(-1)?.role === 'user' && (c.lastAt || 0) > limit && !this.store.isPaused(jid)
@@ -686,6 +704,7 @@ export class Agent {
     this.startTs = Math.floor(Date.now() / 1000);
     await this.connect();
     clearInterval(this.learnTimer);
+    clearInterval(this.catchUpTimer);
     this.learnTimer = setInterval(() => { if (this.cfg.learning) this.learnNow().catch(() => {}); }, LEARN_EVERY_MS);
   }
 
@@ -712,6 +731,8 @@ export class Agent {
         Object.assign(this.status, { state: 'conectado', qr: null, me: sock.user?.id?.split(':')[0] || null, since: Date.now() });
         this.log(`✅ Conectado (${this.status.me})`);
         setTimeout(() => this.catchUp(), 8000);
+        clearInterval(this.catchUpTimer);
+        this.catchUpTimer = setInterval(() => this.catchUp(), 5 * 60_000); // pega o que ficou para trás (ex.: fim do horário, conversa retomada)
       }
       if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;

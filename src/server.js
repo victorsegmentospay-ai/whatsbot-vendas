@@ -281,7 +281,7 @@ export function startServer({ net }) {
       }
       if (route === 'GET /api/agent/chat') return send(res, 200, { history: need().store.getHistory(url.searchParams.get('jid')) });
       if (route === 'POST /api/agent/chat/pause') { const a = need(); const { jid } = await readJson(req); a.store.pause(jid, 100 * 365 * 24 * 3600 * 1000); return send(res, 200, { ok: true }); }
-      if (route === 'POST /api/agent/chat/resume') { const a = need(); const { jid } = await readJson(req); a.store.resume(jid); return send(res, 200, { ok: true }); }
+      if (route === 'POST /api/agent/chat/resume') { const a = need(); const { jid } = await readJson(req); a.store.resume(jid); if (a.store.getChat(jid).history?.at(-1)?.role === 'user') setTimeout(() => a.flush(jid).catch(() => {}), 1500); return send(res, 200, { ok: true }); }
       if (route === 'POST /api/agent/simular') {
         const a = need();
         const { history, state } = await readJson(req);
