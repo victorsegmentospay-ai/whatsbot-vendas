@@ -309,7 +309,7 @@ export class Agent {
     for (const p of loadPlans(this.dir).filter((x) => x.tipo !== 'mimo')) {
       const words = norm(p.nome || '').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !generic.has(w));
       const price = Number(p.preco);
-      const priceHit = price > 0 && new RegExp(`(^|[^0-9])${Math.floor(price)}([,.]\\d{1,2})?([^0-9]|$)`).test(t);
+      const priceHit = price > 0 && new RegExp(`(r\\$\\s*|\\bde\\s+|\\bo\\s+)${Math.floor(price)}([,.]\\d{1,2})?([^0-9]|$)|(^|[^0-9])${Math.floor(price)}[,.]\\d{2}`).test(t);
       const wordHit = words.some((w) => t.includes(` ${w} `) || t.includes(` ${w}`));
       if (priceHit || wordHit) hits.push(p.id);
     }
@@ -578,14 +578,15 @@ export class Agent {
         const lastBot = [...chat.history].reverse().find((m) => m.role === 'assistant')?.content || '';
         const askedPix = /(pix|fecha|fechar|garant|libero|liberar|pegar|quer esse|vai querer|bora)/i.test(lastBot) && /\?|pix/i.test(lastBot);
         const saidYes = YES_BUY.test(lastUser.trim()) || PIX_PLEASE.test(lastUser);
-        const chosen = (chat.offers || 0) > 0 && lastUser.length < 60 ? this.planChoice(lastUser) : null;
+        const wantsPreview = /(mostr|amostra|previa|prévia|foto sua|video seu|vídeo seu|tem foto|tem video|tem vídeo|deixa eu ver|quero ver)/i.test(lastUser) && !(chat.previews || []).length;
+        const chosen = !wantsPreview && (chat.offers || 0) > 0 && lastUser.length < 60 ? this.planChoice(lastUser) : null;
         if (chosen && !/\b(n[aã]o|nao|depois|caro|amanh|quanto)/i.test(lastUser) && getPlan(this.dir, chosen)) {
           this.log(`💳 ${this.label(chat, jid)} escolheu ${chosen} — gerando o Pix`);
           await this.sendCheckout(jid, chosen, null);
           return;
         }
         const planId = chat.lastOfferPlan || this.planInText(lastBot);
-        if (askedPix && saidYes && planId && !/\b(n[aã]o|nao|depois|caro|amanh)/i.test(lastUser) && getPlan(this.dir, planId)) {
+        if (!wantsPreview && askedPix && saidYes && planId && !/\b(n[aã]o|nao|depois|caro|amanh)/i.test(lastUser) && getPlan(this.dir, planId)) {
           this.log(`💳 ${this.label(chat, jid)} aceitou a oferta — gerando o Pix (${planId})`);
           await this.sendCheckout(jid, planId, chat.lastOfferPrice || null);
           return;
@@ -726,6 +727,16 @@ export class Agent {
       if (!['notify', 'append'].includes(type) || !text) continue;
       if (AUTOMATED.test(text) && !this.store.allChats()[jid]?.history?.length) continue; // SMS de código etc.
       if (text === '[áudio]') text = await this.hearAudio(msg, jid);
+      {
+        // eco: ele colou/repetiu uma mensagem do próprio bot (ou é outro robô) — não vale como resposta
+        const h0 = this.store.allChats()[jid]?.history || [];
+        const norm = (t) => String(t).toLowerCase().replace(/\s+/g, ' ').trim();
+        const tt = norm(text);
+        if (tt.length > 25 && h0.slice(-6).some((m) => m.role === 'assistant' && norm(m.content).includes(tt))) {
+          this.log(`🔁 ${msg.pushName || jid} repetiu uma mensagem do bot — ignorada`);
+          continue;
+        }
+      }
       if (!this.cfg.active) continue;
       {
         const c0 = this.store.getChat(jid);
@@ -882,7 +893,7 @@ export class Agent {
       const n = c.followUps || 0;
       const quiet = now - (last.at || c.lastAt || now);
       if (n >= 2 || quiet > 20 * 3600e3) continue;
-      if (n === 0 && quiet < 25 * 60_000) continue;
+      if (n === 0 && quiet < (pix ? 10 : 25) * 60_000) continue;
       if (n === 1 && quiet < 5 * 3600e3) continue;
       this.store.updateChat(jid, { followUps: n + 1 }, false);
       try {

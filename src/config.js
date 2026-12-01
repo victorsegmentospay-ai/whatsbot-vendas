@@ -76,7 +76,7 @@ export function makeConfig(get) {
     },
     get ageGateDenyMessage() { return get('AGE_GATE_DENY_MESSAGE', 'Tudo bem! Meu conteúdo é só para maiores de 18. Obrigada pela compreensão 💛'); },
     get checkoutMessage() { return get('CHECKOUT_MESSAGE', 'Aqui está seu link do *{plano}* ({preco}):\n{link}\n\nAssim que o pagamento cair, te mando o acesso aqui mesmo 💛'); },
-    get pixMessage() { return get('PIX_MESSAGE', 'Prontinho! Aqui está o Pix do *{plano}* ({preco}) 💛\nÉ só copiar o código abaixo e colar no app do seu banco. Assim que cair, te mando o acesso na hora.'); },
+    get pixMessage() { return get('PIX_MESSAGE', 'Prontinho! Aqui está o Pix do *{plano}* ({preco}) 💛\nÉ só copiar o código abaixo e colar no app do seu banco (Pix copia e cola).\nNo banco aparece o nome da plataforma que processa meus pagamentos, pode ficar tranquilo 🔒\nAssim que cair, o acesso chega aqui na hora, automático 😘'); },
     get previewDefault() { return get('PREVIEW_DEFAULT', ''); },
     get previewLimit() { const v = Number(get('PREVIEW_LIMIT', '1')); return v >= 0 ? Math.floor(v) : 1; },
     get negotiation() { return get('NEGOTIATION', 'true').toLowerCase() !== 'false'; },
