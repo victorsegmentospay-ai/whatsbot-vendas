@@ -17,7 +17,7 @@ if [ ! -d node_modules ] || [ package.json -nt node_modules/.package-lock.json ]
 fi
 
 # Abre o painel no navegador
-(sleep 5; open "http://localhost:3000") &
+(sleep 5; open "http://localhost:$(grep -E "^PORT=" "$(dirname "$0")/.env" 2>/dev/null | cut -d= -f2 | tr -d "[:space:]" || echo 3333)") &
 
 # Impede o Mac de dormir enquanto o bot roda
 caffeinate -dimsu -w $$ &

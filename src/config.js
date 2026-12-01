@@ -82,7 +82,7 @@ export function makeConfig(get) {
     get negotiation() { return get('NEGOTIATION', 'true').toLowerCase() !== 'false'; },
     get negotiationMin() { const v = Number(String(get('NEGOTIATION_MIN', '5')).replace(',', '.')); return v > 0 ? v : 5; },
     get documentMessage() { return get('DOCUMENT_MESSAGE', 'Perfeito! Pra eu gerar seu Pix do *{plano}*, só preciso do seu CPF (é exigência do banco e fica só no pagamento) 💛 Me manda só os números?'); },
-    get port() { return num(get('PORT'), 3000); },
+    get port() { return num(get('PORT'), 3333); },
     get adminPassword() { return get('ADMIN_PASSWORD'); },
     get workHours() {
       const m = get('WORK_HOURS').match(/^(\d{1,2})\s*-\s*(\d{1,2})$/);

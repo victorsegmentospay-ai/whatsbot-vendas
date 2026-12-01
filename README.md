@@ -6,7 +6,7 @@ Bot de WhatsApp que atende como a modelo (com autorização dela), confirma a id
 1. Instale o **Node.js** (versão LTS): https://nodejs.org
 2. Dê **dois cliques** em `INICIAR-BOT.command`.
    - Se o Mac bloquear: botão direito no arquivo → **Abrir** → **Abrir**.
-3. O painel abre sozinho em **http://localhost:3000**. Nele:
+3. O painel abre sozinho em **http://localhost:3333**. Nele:
    - **Inteligência** → cole a chave grátis da Groq (https://console.groq.com/keys). Opcional: Gemini grátis como reserva.
    - **Modelo & Oferta** → nome da modelo, seu número para alertas e as informações do conteúdo.
    - **Planos** → nome, preço, descrição e a mensagem de entrega (link do grupo VIP/pasta).
@@ -55,7 +55,7 @@ O endereço do túnel muda quando o bot reinicia; cobranças criadas antes de re
 **Confirmação automática (webhook)**: o gateway precisa alcançar o bot pela internet. No Mac, use um túnel gratuito:
 ```bash
 brew install cloudflared
-cloudflared tunnel --url http://localhost:3000
+cloudflared tunnel --url http://localhost:3333
 ```
 Cole a URL `https://....trycloudflare.com` em **URL pública**, crie um **segredo** e cadastre no gateway:
 `https://SUA-URL/webhook/pagamento?secret=SEU_SEGREDO`
