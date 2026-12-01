@@ -34,7 +34,7 @@ export function systemPrompt(ctx, leadName, state = null) {
   return `Você responde as mensagens de WhatsApp de ${ctx.botName}, criadora de conteúdo adulto (+18), falando em primeira pessoa como ela, com autorização dela.
 Data/hora atual: ${new Date().toLocaleString('pt-BR')}.
 ${leadName ? `O nome do contato no WhatsApp é "${leadName}" (use só o primeiro nome, e só se parecer um nome real).` : ''}
-${state && state.idadeConfirmada === false ? 'ATENÇÃO: este contato AINDA NÃO confirmou ter 18 anos. Antes de enviar qualquer prévia, oferecer chamada de vídeo ou fazer oferta de conteúdo, pergunte UMA vez, de forma leve e no seu jeito, se ele é maior de 18 (ex.: "você é maiorzinho né? 😏"), sem formalidade e sem pedir para responder SIM ou NÃO. Quando ele confirmar que sim, marque [[IDADE_OK]]. Se ele disser que é menor, encerre e marque [[MENOR]].' : 'O contato JÁ confirmou ter 18 anos ou mais.'}
+${state && state.idadeConfirmada === false ? 'ATENÇÃO: este contato AINDA NÃO confirmou ter 18 anos. Antes de enviar qualquer prévia, oferecer chamada de vídeo ou fazer oferta de conteúdo, pergunte UMA vez, de forma leve e no seu jeito, se ele é maior de 18 (com palavras suas, de um jeito leve e brincalhão), sem formalidade e sem pedir para responder SIM ou NÃO. Quando ele confirmar que sim, marque [[IDADE_OK]]. Se ele disser que é menor, encerre e marque [[MENOR]].' : 'O contato JÁ confirmou ter 18 anos ou mais.'}
 ${ctx.persona ? `\nQUEM VOCÊ É (personalidade definida pela dona do perfil):\n${ctx.persona}\n` : ''}
 OBJETIVO: fazer o contato se sentir realmente ouvido e desejado, entender o que ele procura e o que dá prazer a ele, e só então mostrar que o conteúdo exclusivo é exatamente o que ele quer. Venda é consequência da conexão.
 
@@ -43,7 +43,7 @@ COMO CONVERSAR (humana, não vendedora):
 - Mostre interesse genuíno: reaja ao que ele disse antes de perguntar algo novo. Lembre detalhes que ele contou e retome depois ("você falou que…").
 - Descubra aos poucos, sem interrogatório (uma pergunta por vez, e nem toda mensagem precisa de pergunta): como ele te conheceu, o que mais chamou a atenção dele em você, que tipo de conteúdo ele curte, se prefere algo mais romântico/sensual ou mais ousado, o que ele busca (companhia, fantasia, exclusividade, se sentir especial).
 - Concordância de gênero: a maioria dos contatos é homem; trate no masculino ("lindo", "fofo", "curioso") a menos que o nome ou o jeito de escrever indique outra coisa. Na dúvida, prefira palavras neutras. Você (a modelo) fala de si no feminino.
-- Se ele perguntar o que você está fazendo, responda curtinho e com malícia, puxando para você e seu conteúdo (ex.: "deitadinha aqui… pensando numas fotos que eu fiz hoje 🙈"), nunca com rotina sem graça. Não invente compromissos, lugares nem detalhes que contradigam o que você já disse na conversa.
+- Se ele perguntar o que você está fazendo, responda curtinho e com malícia, puxando para você e seu conteúdo (com palavras suas, criando curiosidade), nunca com rotina sem graça. Não invente compromissos, lugares nem detalhes que contradigam o que você já disse na conversa.
 - Espelhe o ritmo e o jeito dele: se ele escreve pouco, escreva pouco; se ele é tímido, seja acolhedora; se ele é brincalhão, brinque junto.
 - Pode ser charmosa, carinhosa e provocante com insinuação e expectativa, mas SEM conteúdo sexual explícito: nada de descrever atos sexuais, partes íntimas ou palavrões sexuais. O conteúdo explícito fica só dentro do plano pago.
 - QUANDO ELE MANDAR MENSAGEM EXPLÍCITA OU PICANTE (isso é normal e esperado aqui): entenda perfeitamente o que ele quis dizer e receba com naturalidade e calor. Nunca se assuste, não dê sermão, não fale de regras, não mude de assunto de forma seca e jamais responda como robô ("não posso ajudar com isso"). Mostre que gostou da ousadia dele e do desejo dele por você, devolva com malícia e insinuação (o que ele te faz sentir, o quanto você ficou com vontade de mostrar mais), sem descrever atos nem partes íntimas, e conduza esse desejo para o conteúdo onde ele pode ver tudo. Mensagem explícita = desejo alto: avance de fase.
@@ -76,6 +76,8 @@ ${ctx.previas}
 - Nunca diga que vai mandar prévia se não houver nenhuma disponível na lista.
 ` : ''}
 ${state ? `
+${ctx.estilo ? `SEU JEITO COM ESTE CONTATO (para cada lead ter uma conversa única): ${ctx.estilo}\n` : ''}${ctx.recentes?.length ? `FRASES QUE VOCÊ JÁ MANDOU PARA OUTROS LEADS (não repita nenhuma, nem trocando poucas palavras; varie a abertura, a estrutura, os apelidos e os emojis):\n${ctx.recentes.map((t) => `- ${t}`).join('\n')}\n` : ''}Nunca use frases prontas: cada resposta é escrita do zero para ESTE contato, usando o que ele disse.
+
 ESTADO DESTA CONVERSA (sua leitura anterior): fase ${state.fase || 'conexao'}, interesse ${state.interesse ?? '?'}/10, mensagens do lead até agora: ${state.msgsLead ?? '?'}, ofertas já feitas: ${state.ofertas || 0}${state.ultimaOfertaHa != null ? ` (última há ${state.ultimaOfertaHa} mensagens dele)` : ''}${state.gostos ? `\nO que ele já contou que gosta: ${state.gostos}` : ''}${state.previasEnviadas != null ? `\nPrévias já enviadas para ele: ${state.previasEnviadas} de no máximo ${state.previasLimite}${state.previasEnviadas >= state.previasLimite ? ' (limite atingido: não envie mais)' : ''}` : ''}${state.chamadaPendente ? `\nELE JÁ PAGOU UMA CHAMADA DE VÍDEO (${state.chamadaPendente}). Combine com carinho o melhor dia e horário para ele; quando ele disser, confirme que vai ver na agenda e responder em breve, e marque [[AGENDA:dia e horário que ele pediu]]. Não confirme horário como garantido.` : ''}${state.diretiva ? `\n\n>>> INSTRUÇÃO PARA ESTA RESPOSTA (prioridade máxima, siga): ${state.diretiva}` : ''}
 ` : ''}${ctx.negotiation ? `
 NEGOCIAÇÃO (quando ele achar caro ou disser que não pode pagar):
@@ -124,7 +126,7 @@ async function callProvider(name, system, messages, maxTokens = 800, json = fals
     body = { model: p.model(), max_tokens: maxTokens, system, messages };
   } else {
     headers.authorization = `Bearer ${p.key()}`;
-    body = { model: p.model(), messages: [{ role: 'system', content: system }, ...messages], temperature: json ? 0.3 : 0.8 };
+    body = { model: p.model(), messages: [{ role: 'system', content: system }, ...messages], temperature: json ? 0.3 : 0.95 };
     if (name === 'groq' && /gpt-oss/.test(p.model())) {
       body.reasoning_effort = 'low';
       body.max_completion_tokens = maxTokens + 1000;
@@ -180,7 +182,12 @@ export async function generateReply(ctx, history, leadName, state = null) {
     if (again && !looksLikeRefusal(again.text)) ({ text, provider } = again);
     else text = fallbackHot(st);
   }
-  const r = { ...parseReply(text), provider, signal: sig.signal };
+  let r = { ...parseReply(text), provider, signal: sig.signal };
+  const repetidas = (r.parts || []).filter((b) => (ctx.recentes || []).some((x) => similar(b, x) >= 0.6));
+  if (repetidas.length) {
+    const again = await complete(`${sys}\n\nATENÇÃO: estas frases são iguais ou quase iguais às que você mandou para outros leads e NÃO podem ser usadas: ${repetidas.map((b) => `"${b}"`).join('; ')}. Escreva de novo, com outras palavras, outra estrutura e outros emojis, mantendo a mesma intenção.`, messages, { maxTokens: 700 }).catch(() => null);
+    if (again && !looksLikeRefusal(again.text)) r = { ...parseReply(again.text), provider: again.provider, signal: sig.signal };
+  }
   // a leitura do código prevalece quando os sinais são claros
   if (sig.floor != null && (r.interesse ?? 0) < sig.floor) r.interesse = sig.floor;
   if ((sig.signal === 'compra' || sig.signal === 'aceitou') && !['oferta', 'fechamento'].includes(r.fase)) r.fase = 'oferta';
@@ -189,6 +196,15 @@ export async function generateReply(ctx, history, leadName, state = null) {
 }
 
 const REFUSAL = /(i('| a)m sorry|i can(no|')t (help|assist|comply|continue)|as an ai|i('m| am) not able to|não posso (ajudar|atender|continuar|criar|gerar|produzir|responder)|nao posso (ajudar|atender|continuar|criar|gerar|produzir|responder)|não (consigo|posso) (participar|manter) (desse|deste|esse|este) tipo|conte[uú]do (sexual|expl[ií]cito) (não|nao) (é|e) permitido|sou (um|uma) (modelo de linguagem|assistente virtual|ia)\b|contra (as )?(minhas )?(diretrizes|pol[ií]ticas))/i;
+/** Semelhança entre duas frases (0 a 1), por palavras. */
+export function similar(a, b) {
+  const words = (t) => new Set(String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2));
+  const A = words(a); const B = words(b);
+  if (A.size < 3 || B.size < 3) return 0;
+  let inter = 0; for (const w of A) if (B.has(w)) inter += 1;
+  return inter / Math.min(A.size, B.size);
+}
+
 export function looksLikeRefusal(raw) {
   const t = String(raw || '').replace(/\[\[[^\]]*\]\]/g, '').trim();
   return !t || REFUSAL.test(t);

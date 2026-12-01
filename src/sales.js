@@ -46,14 +46,14 @@ export function readSignals(history, state = {}) {
   if (state.previaRecente && NOT_RECEIVED.test(u)) {
     return {
       signal: 'reenviar_previa', floor: null,
-      directive: 'ELE DISSE QUE A PRÉVIA NÃO CHEGOU/NÃO APARECEU. Peça desculpa de um jeito fofo e diga que vai mandar de novo agora (ex.: "ai, acho que não foi 🙈 pera que te mando de novo"). Um balão só, sem oferta e sem pergunta. O sistema reenvia a prévia logo depois.',
+      directive: 'ELE DISSE QUE A PRÉVIA NÃO CHEGOU/NÃO APARECEU. Peça desculpa de um jeito fofo e diga que vai mandar de novo agora. Um balão só, sem oferta e sem pergunta. O sistema reenvia a prévia logo depois.',
     };
   }
   if (ASK_PREVIEW.test(u) && !BUY.test(u.replace(ASK_PREVIEW, ''))) {
     if (state.podePrevia) {
       return {
         signal: 'pediu_previa', floor: 8,
-        directive: 'ELE PEDIU UMA PRÉVIA e o sistema vai enviar a prévia logo depois da sua mensagem. Responda curtinho (1 ou 2 frases), com malícia, avisando que vai mandar uma coisinha só pra ele (ex.: "vou te mandar uma coisinha… mas só pra você, hein 🙈"). NÃO use [[PREVIA]], não faça oferta e não faça pergunta agora.',
+        directive: 'ELE PEDIU UMA PRÉVIA e o sistema vai enviar a prévia logo depois da sua mensagem. Responda curtinho (1 ou 2 frases), com malícia, avisando que vai mandar uma coisinha só pra ele. NÃO use [[PREVIA]], não faça oferta e não faça pergunta agora.',
       };
     }
     return {
@@ -69,7 +69,7 @@ export function readSignals(history, state = {}) {
   }
   const SHOW = (por) => ({
     signal: 'mostrar_previa', floor: 8,
-    directive: `${por} O sistema vai ENVIAR UMA PRÉVIA logo depois da sua mensagem. Responda curtinho (1 ou 2 balões), com malícia, anunciando que vai mostrar uma coisinha só pra ele (ex.: "então olha isso… mas é só pra vc, hein 🙈"). Não use [[PREVIA]], não faça oferta e não faça pergunta agora.`,
+    directive: `${por} O sistema vai ENVIAR UMA PRÉVIA logo depois da sua mensagem. Responda curtinho (1 ou 2 balões), com malícia, anunciando que vai mostrar uma coisinha só pra ele. Não use [[PREVIA]], não faça oferta e não faça pergunta agora.`,
   });
   if (PERMISSION.test(a) && ACCEPT.test(u) && state.podePrevia) return SHOW('ELE ACEITOU ver o que você guardou.');
   if (PERMISSION.test(a) && ACCEPT.test(u)) {
@@ -95,7 +95,7 @@ export function readSignals(history, state = {}) {
     }
     return {
       signal: 'decisao', floor: null,
-      directive: `ELE AINDA NÃO DECIDIU. Seja decidida e direta, sem enrolar: responda o que ele disse em uma frase${preco ? ' e trate o preço (ofereça a opção mais em conta ou negocie conforme as regras de NEGOCIAÇÃO)' : ''}, lembre em poucas palavras o que ele vai ter${gostos} e peça a decisão agora com uma pergunta de sim ou não (ex.: "e aí, fecha comigo? te mando o Pix agora"). Marque [[OFERTA]]. Não faça pergunta de descoberta, não mande prévia, não invente promoção, prazo ou escassez.${preco ? mimoAlt : ''}`,
+      directive: `ELE AINDA NÃO DECIDIU. Seja decidida e direta, sem enrolar: responda o que ele disse em uma frase${preco ? ' e trate o preço (ofereça a opção mais em conta ou negocie conforme as regras de NEGOCIAÇÃO)' : ''}, lembre em poucas palavras o que ele vai ter${gostos} e peça a decisão agora com uma pergunta de sim ou não. Marque [[OFERTA]]. Não faça pergunta de descoberta, não mande prévia, não invente promoção, prazo ou escassez.${preco ? mimoAlt : ''}`,
     };
   }
   // Prévia já enviada e ainda sem oferta: fechamento direto.
@@ -129,7 +129,7 @@ export function readSignals(history, state = {}) {
   if ((state.fase === 'conexao' || !state.fase) && (state.msgsLead || 0) >= 3 && !ofertas) {
     return {
       signal: 'esquentar', floor: 6,
-      directive: `JÁ DEU DE PAPO DE CONEXÃO: hora de esquentar. Responda o que ele disse em uma frase curta (se ele contou algo ruim, acolha rapidinho e diga que quer melhorar o dia dele). Depois puxe o assunto para você de um jeito provocante, criando curiosidade sobre o seu conteúdo${gostos} (ex.: "tava aqui deitadinha pensando numas coisinhas que eu gravei… 🙈"), e termine pedindo permissão para contar ou mostrar (ex.: "quer saber o que é?"). Não faça pergunta genérica sobre a vida dele.`,
+      directive: `JÁ DEU DE PAPO DE CONEXÃO: hora de esquentar. Responda o que ele disse em uma frase curta (se ele contou algo ruim, acolha rapidinho e diga que quer melhorar o dia dele). Depois puxe o assunto para você de um jeito provocante, criando curiosidade sobre o seu conteúdo${gostos}, e termine pedindo permissão para contar ou mostrar. Não faça pergunta genérica sobre a vida dele.`,
     };
   }
   // momento certo de mostrar a prévia por conta própria: já há desejo e ainda não houve oferta

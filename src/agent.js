@@ -42,6 +42,11 @@ function parseMoney(text) {
   return v > 0 ? Math.round(v * 100) / 100 : null;
 }
 const CATCHUP_SECONDS = 12 * 3600;
+const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const AGE_ASK_PREVIEW = ['hmm antes de te mostrar… você é maior de 18 né, lindo? 😏', 'pera… antes: vc já tem 18, né? 🙈', 'só me confirma uma coisinha antes: vc é maior de idade, né? 😘', 'antes de eu te mostrar… tem mais de 18 né, moço? 🤭', 'calma kkk primeiro me diz: vc é de maior, né? 😏'];
+const AGE_ASK_PIX = ['te mando já já 😘 só me confirma que você é maior de 18, tá?', 'já vou te mandar! só preciso saber: vc tem 18 ou mais? 🙈', 'antes do pix, me confirma: vc é maior de idade, né? 😘', 'quase lá 😏 só me diz se vc tem mais de 18'];
+const AGE_ASK_AGAIN = ['me confirma só isso que eu já continuo: você tem mais de 18? 🙈', 'só falta isso, amor: vc é maior de 18? 😘', 'me responde rapidinho: tem 18 ou mais? 🤭'];
+const PREVIEW_INTRO = ['Então toma, só pra você 🙈', 'então olha… é só pra vc, hein 😏', 'ok, toma um gostinho 😘', 'aqui ó… não mostra pra ninguém 🤭', 'prontinho, só pra vc 🔥'];
 const STATED_ADULT = /(tenho\s+(1[89]|[2-9]\d)\s*(anos)?\b|^\s*(1[89]|[2-9]\d)\s*anos?\s*[.!]*\s*$|sou maior( de idade)?\b|\bsou de maior\b)/i;
 const STATED_MINOR = /(tenho\s+(1[0-7])\s*(anos)?\b|\b(1[0-7])\s*anos\b|sou menor( de idade)?\b|menor de idade)/i;
 const NO = /^\s*(n|n[aã]o|nao|nop|menor|sou menor|tenho 1[0-7]|1[0-7]|no)(?![a-z0-9])/i;
@@ -130,7 +135,48 @@ export class Agent {
       planos: plansForPrompt(this.dir, { negotiation: this.cfg.negotiation, floor: this.cfg.negotiationMin }),
       negotiation: this.cfg.negotiation,
       playbook: this.cfg.learning ? loadLearning(this.dir).playbook : '',
+      estilo: chat ? this.leadStyle(jid) : '',
+      recentes: this.recentSaid(jid),
     };
+  }
+
+  /** Cada lead recebe um "jeito" próprio (apelidos, emojis, abertura), sorteado uma vez e mantido. */
+  leadStyle(jid) {
+    const chat = this.store.getChat(jid);
+    if (!chat.estilo) {
+      const pick = (arr, n) => [...arr].sort(() => Math.random() - 0.5).slice(0, n);
+      chat.estilo = {
+        apelidos: pick(['amor', 'lindo', 'gato', 'gatinho', 'bebê', 'meu bem', 'moço', 'delícia', 'vida', 'príncipe', 'safadinho', 'neném', 'gostoso', 'querido'], 3),
+        emojis: pick(['😏', '🙈', '😘', '🔥', '😈', '🤭', '💋', '❤️', '🥰', '😜', '🫦', '✨', '😋', '🤤', '💕'], 4),
+        tom: pick(['mais brincalhona, com risadas (kkk, aaa)', 'mais carinhosa e dengosa', 'mais provocante e direta', 'mais misteriosa, que deixa no ar', 'mais tímida que vai se soltando', 'mais animada, com muita energia'], 1)[0],
+        escrita: pick(['escreve tudo em minúsculas', 'alonga palavras (aiiin, simmm)', 'usa bastante "vc", "tbm", "pq"', 'usa reticências para criar suspense', 'escreve frases bem curtinhas'], 2),
+      };
+      this.store.updateChat(jid, { estilo: chat.estilo }, false);
+    }
+    const e = chat.estilo;
+    return `Com ESTE contato você é ${e.tom}; ${e.escrita.join(' e ')}. Apelidos preferidos com ele: ${e.apelidos.join(', ')}. Emojis preferidos com ele: ${e.emojis.join(' ')} (varie, nem sempre use).`;
+  }
+
+  /** Últimas frases enviadas para OUTROS leads, para a IA não repetir. */
+  recentSaid(jid) {
+    if (!this.saidLog) {
+      // ao iniciar, carrega o que o bot já mandou nas conversas salvas
+      const all = [];
+      for (const [j, c] of Object.entries(this.store.allChats() || {})) {
+        for (const m of (c.history || [])) {
+          if (m.role !== 'assistant' || m.content.startsWith('[')) continue;
+          for (const t of m.content.split(/\n+/)) if (t.trim().length > 12) all.push({ jid: j, text: t.trim().slice(0, 160), at: m.at || 0 });
+        }
+      }
+      this.saidLog = all.sort((a, b) => a.at - b.at).slice(-120).map(({ jid: j, text }) => ({ jid: j, text }));
+    }
+    return (this.saidLog || []).filter((x) => x.jid !== jid).slice(-30).map((x) => x.text);
+  }
+
+  rememberSaid(jid, text) {
+    this.saidLog ||= [];
+    this.saidLog.push({ jid, text: String(text).slice(0, 160) });
+    if (this.saidLog.length > 120) this.saidLog.splice(0, this.saidLog.length - 120);
   }
 
   // ---------- envio ----------
@@ -144,6 +190,7 @@ export class Agent {
     if (!this.sock || this.status.state !== 'conectado') throw new Error('WhatsApp desconectado');
     const sent = await this.sock.sendMessage(jid, { text });
     if (sent?.key?.id) this.botSentIds.add(sent.key.id);
+    this.rememberSaid(jid, text);
     return sent;
   }
 
@@ -201,7 +248,7 @@ export class Agent {
     if (chat.age !== 'ok') {
       // pergunta a idade e envia a prévia assim que ele confirmar
       this.store.updateChat(jid, { age: 'perguntado', pendingAgePreview: id }, false);
-      await this.typeAndSend(jid, 'hmm antes de te mostrar… você é maior de 18 né, lindo? 😏', false);
+      await this.typeAndSend(jid, pickOne(AGE_ASK_PREVIEW), false);
       this.log(`🔞 Prévia aguardando ${this.label(chat, jid)} confirmar 18+`);
       return false;
     }
@@ -268,8 +315,9 @@ export class Agent {
           const pid = chat.pendingAgePreview;
           this.store.updateChat(jid, { pendingAgePreview: null }, false);
           this.store.pushHistory(jid, 'user', '(confirmei que tenho 18 anos ou mais)', this.cfg.historyLimit);
-          await this.typeAndSend(jid, 'Então toma, só pra você 🙈', false);
-          this.store.pushHistory(jid, 'assistant', 'Então toma, só pra você 🙈', this.cfg.historyLimit);
+          const intro = pickOne(PREVIEW_INTRO);
+          await this.typeAndSend(jid, intro, false);
+          this.store.pushHistory(jid, 'assistant', intro, this.cfg.historyLimit);
           await this.sendPreview(jid, pid);
           return false;
         }
@@ -284,7 +332,7 @@ export class Agent {
         this.enqueue(jid, '(confirmei que tenho 18 anos ou mais)');
         return false;
       }
-      await this.typeAndSend(jid, 'me confirma só isso que eu já continuo: você tem mais de 18? 🙈');
+      await this.typeAndSend(jid, pickOne(AGE_ASK_AGAIN));
       return false;
     }
     this.store.updateChat(jid, { age: 'perguntado', firstMessage: text.slice(0, 500) });
@@ -303,7 +351,7 @@ export class Agent {
     // Sem idade confirmada, não gera cobrança: pergunta primeiro.
     if (chat.age !== 'ok') {
       this.store.updateChat(jid, { age: 'perguntado', pendingAgePlan: { id: base.id, price: offered || null } }, false);
-      await this.typeAndSend(jid, 'te mando já já 😘 só me confirma que você é maior de 18, tá?', false);
+      await this.typeAndSend(jid, pickOne(AGE_ASK_PIX), false);
       return;
     }
     // Preço negociado: nunca acima do preço cheio nem abaixo do mínimo (piso garantido pelo sistema).
@@ -313,7 +361,7 @@ export class Agent {
       const v = Math.round(Number(offered) * 100) / 100;
       if (!(v > 0) || v < min) {
         this.store.updateChat(jid, { mimoPending: base.id, mimoAsks: 0 }, false);
-        const msg = v > 0 ? `ah amor, o mimo é a partir de ${brl(min)} 🥺 consegue esse?` : 'quanto você quer me dar de mimo, amor? 🥰';
+        const msg = v > 0 ? pickOne([`ah amor, o mimo é a partir de ${brl(min)} 🥺 consegue esse?`, `aiin, o mínimo do mimo é ${brl(min)} 🥺 rola?`, `hmm, mimo é a partir de ${brl(min)}, tá? 😘 consegue?`]) : pickOne(['quanto você quer me dar de mimo, amor? 🥰', 'e quanto vc quer me mimar? 🙈', 'quanto vai ser o meu mimo? 😏']);
         await this.typeAndSend(jid, msg, false);
         this.store.pushHistory(jid, 'assistant', msg, this.cfg.historyLimit);
         return;
