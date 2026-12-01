@@ -315,7 +315,7 @@
           <div><label>Chave pública (x-public-key)</label><input data-g="OMEGAPAY_PUBLIC_KEY" type="password" placeholder="••••••"></div>
           <div><label>Chave secreta (x-secret-key)</label><input data-g="OMEGAPAY_SECRET_KEY" type="password" placeholder="••••••"></div>
           <div><label>E-mail usado nas cobranças</label><input data-g="OMEGAPAY_EMAIL" placeholder="vendas@seudominio.com"><p class="hint">A OmegaPay exige e-mail do cliente; o WhatsApp não fornece. Use um e-mail seu.</p></div>
-          <div><label>CPF/CNPJ padrão (opcional)</label><input data-g="OMEGAPAY_DOCUMENT" placeholder="só se a sua conta exigir"></div>
+          <div><label>CPF/CNPJ padrão do pagador</label><input data-g="OMEGAPAY_DOCUMENT" placeholder="só números"><p class="hint">Preenchido, o bot gera o Pix direto, sem pedir o CPF do lead. Vazio, ele pede o CPF para cada cobrança.</p></div>
         </div>
       </div>
       <div class="card" id="apiCard">
