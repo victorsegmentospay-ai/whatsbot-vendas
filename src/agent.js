@@ -226,6 +226,7 @@ export class Agent {
       ofertas: chat.offers || 0, ultimaOfertaHa: chat.lastOfferMsg != null ? (chat.msgCount || 0) - chat.lastOfferMsg : null,
       gostos: (chat.gostos || []).join(', '),
       previasEnviadas: (chat.previews || []).length, previasLimite: this.cfg.previewLimit,
+      msgsDesdePrevia: (() => { const h = chat.history || []; const i = h.map((m) => m.role === 'assistant' && m.content.includes('[enviei a prévia')).lastIndexOf(true); return i < 0 ? null : h.slice(i + 1).filter((m) => m.role === 'user').length; })(),
       previaRecente: Boolean(chat.lastPreviewId && Date.now() - (chat.lastPreviewAt || 0) < 30 * 60_000 && chat.previewResentFor !== chat.lastPreviewId),
       temMimo: loadPlans(this.dir).some((p) => p.tipo === 'mimo'),
       podePrevia: (chat.previews || []).length < this.cfg.previewLimit && previewsForPrompt(this.dir, chat.previews || []) !== '',
@@ -290,6 +291,22 @@ export class Agent {
       for (const m of marks) { const i = t.lastIndexOf(m); if (i > pos) { pos = i; best = p.id; } }
     }
     return best;
+  }
+
+  /** Opção escolhida pelo lead em poucas palavras: "o completo", "o de 15", "vip mensal", "o simples". */
+  planChoice(text) {
+    const norm = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const t = ` ${norm(text).replace(/[^a-z0-9,. ]/g, ' ')} `;
+    const generic = new Set(['pack', 'vip', 'plano', 'acesso', 'de', 'do', 'da', 'o', 'a', 'chamada', 'video', 'min', 'minutos']);
+    const hits = [];
+    for (const p of loadPlans(this.dir).filter((x) => x.tipo !== 'mimo')) {
+      const words = norm(p.nome || '').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !generic.has(w));
+      const price = Number(p.preco);
+      const priceHit = price > 0 && new RegExp(`(^|[^0-9])${Math.floor(price)}([,.]\\d{1,2})?([^0-9]|$)`).test(t);
+      const wordHit = words.some((w) => t.includes(` ${w} `) || t.includes(` ${w}`));
+      if (priceHit || wordHit) hits.push(p.id);
+    }
+    return hits.length === 1 ? hits[0] : null; // ambíguo: deixa a IA perguntar
   }
 
   updateSalesState(jid, r) {
@@ -507,6 +524,12 @@ export class Agent {
         const lastBot = [...chat.history].reverse().find((m) => m.role === 'assistant')?.content || '';
         const askedPix = /(pix|fecha|fechar|garant|libero|liberar|pegar|quer esse|vai querer|bora)/i.test(lastBot) && /\?|pix/i.test(lastBot);
         const saidYes = YES_BUY.test(lastUser.trim()) || PIX_PLEASE.test(lastUser);
+        const chosen = (chat.offers || 0) > 0 && lastUser.length < 60 ? this.planChoice(lastUser) : null;
+        if (chosen && !/\b(n[aã]o|nao|depois|caro|amanh|quanto)/i.test(lastUser) && getPlan(this.dir, chosen)) {
+          this.log(`💳 ${this.label(chat, jid)} escolheu ${chosen} — gerando o Pix`);
+          await this.sendCheckout(jid, chosen, null);
+          return;
+        }
         const planId = chat.lastOfferPlan || this.planInText(lastBot);
         if (askedPix && saidYes && planId && !/\b(n[aã]o|nao|depois|caro|amanh)/i.test(lastUser) && getPlan(this.dir, planId)) {
           this.log(`💳 ${this.label(chat, jid)} aceitou a oferta — gerando o Pix (${planId})`);

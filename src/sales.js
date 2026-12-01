@@ -71,10 +71,16 @@ export function readSignals(history, state = {}) {
       directive: `ELE PEDIU MAIS PRÉVIA, mas prévia é só uma. Diga com malícia e firmeza que o resto você só mostra para quem entra no seu cantinho, desperte vontade em uma frase${gostos}, apresente a opção ideal com o preço e pergunte direto: "fecha comigo agora?". Marque [[OFERTA]]. Não mande nem prometa outra prévia.`,
     };
   }
+  if (BUY.test(u) && ofertas >= 1) {
+    return {
+      signal: 'escolheu', floor: 9,
+      directive: `ELE ESCOLHEU/QUER COMPRAR depois de ver as opções. Gere o Pix AGORA da opção que ele escolheu com [[CHECKOUT:id]] (se ele não disse qual, use a que você recomendou por último). Responda em 1 balão curtinho e animado que já vai mandar. Não descreva o item de novo e não pergunte nada.`,
+    };
+  }
   if (BUY.test(u)) {
     return {
       signal: 'compra', floor: 9,
-      directive: `SINAL DE COMPRA. Nesta resposta faça a OFERTA: em uma frase desperte vontade pelo conteúdo que combina com ele${gostos}, apresente a opção que você recomenda para ele com o preço (pode citar as outras em seguida, de forma breve) e pergunte se pode mandar o Pix. Marque [[OFERTA]]. Não faça pergunta de descoberta.`,
+      directive: `SINAL DE COMPRA. Nesta resposta faça a OFERTA: em uma frase desperte vontade pelo conteúdo que combina com ele${gostos}, apresente a opção que você recomenda para ele com o preço (pode citar as outras em seguida, de forma breve) e pergunte qual ele prefere (se só houver uma opção que combine, pergunte se ele quer). Marque [[OFERTA]]. Não faça pergunta de descoberta.`,
     };
   }
   const SHOW = (por) => ({
@@ -108,11 +114,17 @@ export function readSignals(history, state = {}) {
       directive: `ELE AINDA NÃO DECIDIU. Seja decidida e direta, sem enrolar: responda o que ele disse em uma frase${preco ? ' e trate o preço (ofereça a opção mais em conta ou negocie conforme as regras de NEGOCIAÇÃO)' : ''}, lembre em poucas palavras o que ele vai ter${gostos} e peça a decisão agora com uma pergunta de sim ou não. Marque [[OFERTA]]. Não faça pergunta de descoberta, não mande prévia, não invente promoção, prazo ou escassez.${preco ? mimoAlt : ''}`,
     };
   }
-  // Prévia já enviada e ainda sem oferta: fechamento direto.
+  // Prévia já enviada e ainda sem oferta: primeiro alimenta o desejo, depois mostra as opções (sem falar em Pix).
   if ((state.previasEnviadas || 0) >= 1 && ofertas === 0) {
+    if ((state.msgsDesdePrevia ?? 0) <= 1) {
+      return {
+        signal: 'pos_previa', floor: 8,
+        directive: `ELE ACABOU DE VER A PRÉVIA. NÃO fale de preço nem de Pix agora. Reaja ao que ele disse com malícia e alimente o desejo: conte, sem detalhes explícitos, que aquilo foi só um gostinho e que no seu cantinho tem muito mais daquilo${gostos}. Termine com uma pergunta provocante sobre o que ele mais quer ver de você. Não mande outra prévia.`,
+      };
+    }
     return {
-      signal: 'fechar', floor: 8,
-      directive: `ELE JÁ VIU A PRÉVIA. Agora é fechamento direto: reaja ao que ele disse em uma frase com malícia, diga que no seu cantinho tem muito mais daquilo${gostos}, apresente a opção ideal com o preço e pergunte direto se pode mandar o Pix. Marque [[OFERTA]]. Não mande outra prévia.`,
+      signal: 'opcoes', floor: 8,
+      directive: `ELE JÁ VIU A PRÉVIA E ESTÁ COM VONTADE. Apresente 2 opções curtinhas com o preço (a de entrada e a mais completa)${gostos ? ', ligando ao que ele curte' : ''} e pergunte QUAL ele prefere. Não fale em Pix nem em pagamento ainda: o Pix só sai quando ele escolher. Marque [[OFERTA]]. Não mande outra prévia.`,
     };
   }
   if (EXPLICIT.test(u) && state.podePrevia && !ofertas) return SHOW('ELE MANDOU UMA MENSAGEM PICANTE: é desejo alto. Receba com malícia e naturalidade, sem sermão.');
@@ -120,7 +132,7 @@ export function readSignals(history, state = {}) {
     const canOffer = !recentOffer && ['desejo', 'oferta', 'fechamento'].includes(state.fase);
     return {
       signal: 'explicito', floor: 8,
-      directive: `ELE MANDOU UMA MENSAGEM EXPLÍCITA: é desejo alto, não é problema. Responda no personagem, com naturalidade e malícia: mostre que gostou da ousadia dele e que ele te deixou com vontade, sem descrever atos nem partes íntimas e sem sermão.${canOffer ? ` Em seguida, puxe esse desejo para o conteúdo: diga que lá ele vê tudo o que está imaginando${gostos}, apresente a opção ideal com o preço e pergunte se pode mandar o Pix. Marque [[OFERTA]].` : state.podePrevia ? ' Se houver uma prévia que combine, envie com [[PREVIA:id]]; senão, peça permissão de forma provocante para contar o que você guardou para ele.' : ' Termine pedindo permissão de forma provocante para contar o que você guardou só para ele.'}`,
+      directive: `ELE MANDOU UMA MENSAGEM EXPLÍCITA: é desejo alto, não é problema. Responda no personagem, com naturalidade e malícia: mostre que gostou da ousadia dele e que ele te deixou com vontade, sem descrever atos nem partes íntimas e sem sermão.${canOffer ? ` Em seguida, puxe esse desejo para o conteúdo: diga que lá ele vê tudo o que está imaginando${gostos}, apresente as opções com o preço e pergunte qual ele prefere. Marque [[OFERTA]].` : state.podePrevia ? ' Se houver uma prévia que combine, envie com [[PREVIA:id]]; senão, peça permissão de forma provocante para contar o que você guardou para ele.' : ' Termine pedindo permissão de forma provocante para contar o que você guardou só para ele.'}`,
     };
   }
   const hot = (lastUser.match(HOT) || []).length + (lastUser.length > 60 ? 1 : 0);
@@ -147,7 +159,7 @@ export function readSignals(history, state = {}) {
     return SHOW('ELE JÁ ESTÁ COM VONTADE: hora de mostrar um gostinho.');
   }
   if (!recentOffer && (state.interesse ?? 0) >= 8 && state.ofertas === 0) {
-    return { signal: 'quente', floor: 8, directive: 'ELE ESTÁ QUENTE e você ainda não ofereceu. Faça a OFERTA da opção ideal para ele nesta resposta, com carinho, e marque [[OFERTA]].' };
+    return { signal: 'quente', floor: 8, directive: 'ELE ESTÁ QUENTE e você ainda não ofereceu. Apresente as opções com o preço, com carinho, e pergunte qual ele prefere (sem falar em Pix ainda). Marque [[OFERTA]].' };
   }
   return { signal: null, floor: null, directive: null };
 }
