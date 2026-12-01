@@ -11,7 +11,7 @@ const num = (v, d) => (v !== '' && v !== undefined && !isNaN(Number(v)) && Numbe
 export const PRIORITY = { reply: 0, learning: 5 };
 
 function limitsFor(name) {
-  if (name === 'groq') return { tpm: num(setting('GROQ_TPM'), 7500), rpm: num(setting('GROQ_RPM'), 28) };
+  if (String(name).startsWith('groq')) return { tpm: num(setting('GROQ_TPM'), 7500), rpm: num(setting('GROQ_RPM'), 28) }; // por modelo
   if (name === 'gemini') return { tpm: num(setting('GEMINI_TPM'), 200000), rpm: num(setting('GEMINI_RPM'), 9) };
   return { tpm: num(setting('ANTHROPIC_TPM'), 40000), rpm: num(setting('ANTHROPIC_RPM'), 45) };
 }
@@ -107,7 +107,8 @@ class Scheduler {
       job.attempts += 1;
       const is429 = /\b429\b|rate limit|quota|RESOURCE_EXHAUSTED/i.test(e.message);
       if (is429) {
-        const secs = Number((e.message.match(/(?:try again|retry) in ([\d.]+)\s*s/i) || [])[1]) || 20;
+        const m = e.message.match(/(?:try again|retry) in ((?:[\d.]+h)?(?:[\d.]+m(?!s))?(?:[\d.]+s)?)/i)?.[1] || '';
+        const secs = ((Number(m.match(/([\d.]+)h/)?.[1]) || 0) * 3600 + (Number(m.match(/([\d.]+)m(?!s)/)?.[1]) || 0) * 60 + (Number(m.match(/([\d.]+)s/)?.[1]) || 0)) || (/in [\d.]+ms/i.test(e.message) ? 1 : 20);
         this.cooldown[provider] = Date.now() + (secs + 1) * 1000;
         this.stats.esperas429 += 1;
       } else {

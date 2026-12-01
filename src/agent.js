@@ -176,7 +176,7 @@ export class Agent {
       }
       this.saidLog = all.sort((a, b) => a.at - b.at).slice(-120).map(({ jid: j, text }) => ({ jid: j, text }));
     }
-    return (this.saidLog || []).filter((x) => x.jid !== jid).slice(-30).map((x) => x.text);
+    return (this.saidLog || []).filter((x) => x.jid !== jid).slice(-12).map((x) => x.text);
   }
 
   rememberSaid(jid, text) {
