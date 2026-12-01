@@ -25,6 +25,16 @@ const COLD = /^\s*(ok|okay|blz|beleza|hm+|hum+|ah|aff|kk+|haha+|rs+|nada|sei la|
  * @returns {{ directive: string|null, floor: number|null, signal: string|null }}
  */
 export function readSignals(history, state = {}) {
+  if (state.followUp) {
+    const g = state.gostos ? ` (ele curte: ${state.gostos})` : '';
+    if (state.pixPendente) {
+      return { signal: 'retomar', floor: null, directive: `ELE GEROU O PIX (${state.pixPendente}) E AINDA NÃO PAGOU, e está quieto. Mande UMA mensagem curtinha (1 ou 2 balões), carinhosa e natural, perguntando se deu certo o Pix ou se ficou alguma dúvida, lembrando em poucas palavras o que ele vai receber${g}. Sem cobrar, sem pressão, sem repetir frases que já disse.` };
+    }
+    if (state.followUp === 1) {
+      return { signal: 'retomar', floor: null, directive: `ELE FICOU QUIETO depois da sua última mensagem. Mande UMA mensagem curtinha (1 ou 2 balões) retomando a conversa de um jeito leve e provocante, como quem sente falta dele, lembrando o que ele vai ter${g}${state.ofertas ? ' e perguntando se pode mandar o Pix' : ' e puxando o desejo dele'}. Nada de cobrança, nada de "?" sozinho, não repita frases que você já disse.` };
+    }
+    return { signal: 'retomar', floor: null, directive: `ÚLTIMA TENTATIVA com quem sumiu. Mande UMA mensagem curtinha e carinhosa${state.temMimo ? ', oferecendo como alternativa um mimo em que ele escolhe o valor (marque [[MIMO:id]])' : ', oferecendo a opção mais em conta com o preço (marque [[OFERTA]])'}. Se ele não responder, tudo bem: deixe a porta aberta, sem drama e sem pressão.` };
+  }
   let li = history.length - 1;
   while (li >= 0 && history[li].role !== 'user') li--;
   const lastUser = li >= 0 ? String(history[li].content || '') : '';

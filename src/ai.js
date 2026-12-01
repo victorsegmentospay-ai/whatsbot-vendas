@@ -206,6 +206,8 @@ export function similar(a, b) {
 }
 
 export function looksLikeRefusal(raw) {
+  // resposta só com marcação de ação (ex.: gerar o Pix) é válida, não é recusa
+  if (/\[\[(CHECKOUT|PREVIA|MIMO|HUMANO|MENOR|AGENDA)/i.test(String(raw || ''))) return false;
   const t = String(raw || '').replace(/\[\[[^\]]*\]\]/g, '').trim();
   return !t || REFUSAL.test(t);
 }

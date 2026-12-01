@@ -42,6 +42,10 @@ function parseMoney(text) {
   return v > 0 ? Math.round(v * 100) / 100 : null;
 }
 const CATCHUP_SECONDS = 12 * 3600;
+const YES_BUY = /^(s|ss|sss|sim+|siim+|pode|pode sim|pode ss|pode ser|pode mandar|manda|mande|manda ai|manda aí|quero|quero sim|bora|fechado|fecho|fechou|claro|claro que sim|ok|okay|blz|beleza|vamos|vdd|com certeza|isso|aham|uhum|yes|demorou|partiu|top)\b/i;
+const PIX_PLEASE = /(manda|mande|envia|gera|passa|me passa|pode mandar|quero)[^.?!]{0,20}\bpix\b|\bpix\b[^.?!]{0,12}(ai|aí|pf|por favor|agora)/i;
+// mensagens automáticas (SMS de código, avisos de empresa): não são leads
+const AUTOMATED = /(c[oó]digo de (confirma|verifica|acesso|seguran)|verification code|is your (code|verification)|n[aã]o compartilhe (este|esse|o) c[oó]digo|seu c[oó]digo [ée]|use o c[oó]digo|\bOTP\b)/i;
 const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const AGE_ASK_PREVIEW = ['hmm antes de te mostrar… você é maior de 18 né, lindo? 😏', 'pera… antes: vc já tem 18, né? 🙈', 'só me confirma uma coisinha antes: vc é maior de idade, né? 😘', 'antes de eu te mostrar… tem mais de 18 né, moço? 🤭', 'calma kkk primeiro me diz: vc é de maior, né? 😏'];
 const AGE_ASK_PIX = ['te mando já já 😘 só me confirma que você é maior de 18, tá?', 'já vou te mandar! só preciso saber: vc tem 18 ou mais? 🙈', 'antes do pix, me confirma: vc é maior de idade, né? 😘', 'quase lá 😏 só me diz se vc tem mais de 18'];
@@ -276,6 +280,18 @@ export class Agent {
     return true;
   }
 
+  /** Descobre qual item foi oferecido pelo nome ou pelo preço citado na mensagem. */
+  planInText(text) {
+    const t = String(text).toLowerCase();
+    const plans = loadPlans(this.dir).filter((p) => p.tipo !== 'mimo');
+    let best = null; let pos = -1;
+    for (const p of plans) {
+      const marks = [String(p.nome || '').toLowerCase(), brl(p.preco).toLowerCase(), String(p.preco).replace('.', ',')].filter((m) => m && m.length > 2);
+      for (const m of marks) { const i = t.lastIndexOf(m); if (i > pos) { pos = i; best = p.id; } }
+    }
+    return best;
+  }
+
   updateSalesState(jid, r) {
     const chat = this.store.getChat(jid);
     const patch = {};
@@ -286,7 +302,11 @@ export class Agent {
       const last = [...(chat.history || [])].reverse().find((m) => m.role === 'user')?.content || '';
       notify('quente', `🔥 Lead quente: ${chat.name || chat.phone || 'sem nome'}`, `Interesse ${r.interesse}/10. Última mensagem: "${last.slice(0, 120)}"`, { agente: this.name }).catch(() => {});
     }
-    if (r.offered || r.checkout) { patch.offers = (chat.offers || 0) + 1; patch.lastOfferMsg = chat.msgCount || 0; }
+    if (r.offered || r.checkout) { patch.offers = (chat.offers || 0) + 1; patch.lastOfferMsg = chat.msgCount || 0; patch.lastOfferAt = Date.now(); patch.followUps = 0; }
+    if (r.offered && !r.checkout) {
+      const planId = this.planInText((r.parts || []).join(' '));
+      if (planId) patch.lastOfferPlan = planId;
+    }
     if (r.gosto) {
       const g = (chat.gostos || []).filter((x) => x.toLowerCase() !== r.gosto.toLowerCase());
       patch.gostos = [...g, r.gosto].slice(-8);
@@ -481,6 +501,19 @@ export class Agent {
     this.busy.add(jid);
     try {
       const chat = this.store.getChat(jid);
+      // Ele disse "sim/pode/manda" logo depois da oferta: gera o Pix na hora, sem depender da IA.
+      {
+        const lastUser = chat.history.at(-1)?.role === 'user' ? chat.history.at(-1).content : '';
+        const lastBot = [...chat.history].reverse().find((m) => m.role === 'assistant')?.content || '';
+        const askedPix = /(pix|fecha|fechar|garant|libero|liberar|pegar|quer esse|vai querer|bora)/i.test(lastBot) && /\?|pix/i.test(lastBot);
+        const saidYes = YES_BUY.test(lastUser.trim()) || PIX_PLEASE.test(lastUser);
+        const planId = chat.lastOfferPlan || this.planInText(lastBot);
+        if (askedPix && saidYes && planId && !/\b(n[aã]o|nao|depois|caro|amanh)/i.test(lastUser) && getPlan(this.dir, planId)) {
+          this.log(`💳 ${this.label(chat, jid)} aceitou a oferta — gerando o Pix (${planId})`);
+          await this.sendCheckout(jid, planId, chat.lastOfferPrice || null);
+          return;
+        }
+      }
       // Valor de mimo digitado pelo lead: gera o Pix na hora, sem passar pela IA.
       {
         const lastText = chat.history.at(-1)?.content || '';
@@ -599,6 +632,7 @@ export class Agent {
       // mensagens recebidas com o bot fora do ar: responde as das últimas 12h (as mais antigas ficam sem resposta automática)
       if (ts < Date.now() / 1000 - CATCHUP_SECONDS) continue;
       if (!['notify', 'append'].includes(type) || !text) continue;
+      if (AUTOMATED.test(text) && !this.store.allChats()[jid]?.history?.length) continue; // SMS de código etc.
       if (!this.cfg.active) continue;
       {
         const c0 = this.store.getChat(jid);
@@ -624,6 +658,7 @@ export class Agent {
 
       this.log(`💬 ${msg.pushName || jid}: ${text.slice(0, 80).replace(/\d[\d.\-\/ ]{9,}\d/g, "[número oculto]")}`);
       try { await this.sock.readMessages([msg.key]); } catch {}
+      if (chat.followUps) this.store.updateChat(jid, { followUps: 0 }, false);
       if (chat.status === 'novo') {
         this.store.updateChat(jid, { status: 'frio' });
         this.store.logLead(jid, 'novo', text.slice(0, 200));
@@ -733,6 +768,46 @@ export class Agent {
     }
   }
 
+  /**
+   * Retomada: lead que sumiu depois da prévia, da oferta ou do Pix recebe até 2 mensagens
+   * (25 min e ~5h depois), escritas pela IA no jeito daquele lead. Nunca insiste além disso.
+   */
+  async followUpTick() {
+    if (!this.cfg.active || this.status.state !== 'conectado' || !isWithinWorkHours(this.cfg)) return;
+    const now = Date.now();
+    const pend = orders.list().filter((o) => o.agentId === this.id && o.status !== 'pago' && now - (o.createdAt || 0) < 20 * 3600e3);
+    let sent = 0;
+    for (const [jid, c] of Object.entries(this.store.allChats() || {})) {
+      if (sent >= 3) break; // poucas por rodada, para não parecer disparo em massa
+      const last = c.history?.at(-1);
+      if (!last || last.role !== 'assistant') continue;
+      if (['comprou', 'bloqueado'].includes(c.status) || c.age === 'bloqueado' || this.store.isPaused(jid)) continue;
+      if (this.busy.has(jid) || this.buffers.has(jid)) continue;
+      const pix = pend.find((o) => o.jid === jid);
+      const engaged = pix || (c.offers || 0) > 0 || (c.previews || []).length > 0 || ['desejo', 'oferta', 'fechamento'].includes(c.fase);
+      if (!engaged) continue;
+      const n = c.followUps || 0;
+      const quiet = now - (last.at || c.lastAt || now);
+      if (n >= 2 || quiet > 20 * 3600e3) continue;
+      if (n === 0 && quiet < 25 * 60_000) continue;
+      if (n === 1 && quiet < 5 * 3600e3) continue;
+      this.store.updateChat(jid, { followUps: n + 1 }, false);
+      try {
+        const st = { ...this.salesState(c), followUp: n + 1, pixPendente: pix ? `${pix.plano} ${brl(pix.valor)}` : null };
+        const hist = [...c.history, { role: 'user', content: '(ele não respondeu sua última mensagem)' }];
+        const r = await generateReply(this.context(jid), hist, c.name, st);
+        const parts = (r.parts || []).slice(0, 2);
+        if (!parts.length) continue;
+        for (let i = 0; i < parts.length; i++) await this.typeAndSend(jid, parts[i], i === 0);
+        this.store.pushHistory(jid, 'assistant', parts.join('\n\n'), this.cfg.historyLimit);
+        if (r.mimo) { const mp = loadPlans(this.dir).find((p) => p.tipo === 'mimo'); if (mp) this.store.updateChat(jid, { mimoPending: mp.id, mimoAsks: 0 }, false); }
+        if (r.offered) this.updateSalesState(jid, r);
+        this.log(`🔁 Retomada ${n + 1}/2 com ${this.label(c, jid)}${pix ? ' (Pix pendente)' : ''}`);
+        sent += 1;
+      } catch (e) { this.log('⚠️  Retomada falhou:', e.message); }
+    }
+  }
+
   /** Ao conectar: responde conversas que ficaram com a última mensagem do lead sem resposta (até 12h). */
   catchUp() {
     if (!this.cfg.active || this.status.state !== 'conectado' || !isWithinWorkHours(this.cfg)) return;
@@ -759,6 +834,7 @@ export class Agent {
     await this.connect();
     clearInterval(this.learnTimer);
     clearInterval(this.catchUpTimer);
+    clearInterval(this.followTimer);
     this.learnTimer = setInterval(() => { if (this.cfg.learning) this.learnNow().catch(() => {}); }, LEARN_EVERY_MS);
   }
 
@@ -787,6 +863,8 @@ export class Agent {
         setTimeout(() => this.catchUp(), 8000);
         clearInterval(this.catchUpTimer);
         this.catchUpTimer = setInterval(() => this.catchUp(), 5 * 60_000); // pega o que ficou para trás (ex.: fim do horário, conversa retomada)
+        clearInterval(this.followTimer);
+        this.followTimer = setInterval(() => this.followUpTick().catch((e) => this.log('❌ Retomada:', e.message)), 2 * 60_000);
       }
       if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
