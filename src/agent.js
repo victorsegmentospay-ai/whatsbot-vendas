@@ -52,6 +52,10 @@ const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const AGE_ASK_PREVIEW = ['hmm antes de te mostrar… você é maior de 18 né, lindo? 😏', 'pera… antes: vc já tem 18, né? 🙈', 'só me confirma uma coisinha antes: vc é maior de idade, né? 😘', 'antes de eu te mostrar… tem mais de 18 né, moço? 🤭', 'calma kkk primeiro me diz: vc é de maior, né? 😏'];
 const AGE_ASK_PIX = ['te mando já já 😘 só me confirma que você é maior de 18, tá?', 'já vou te mandar! só preciso saber: vc tem 18 ou mais? 🙈', 'antes do pix, me confirma: vc é maior de idade, né? 😘', 'quase lá 😏 só me diz se vc tem mais de 18'];
 const AGE_ASK_AGAIN = ['me confirma só isso que eu já continuo: você tem mais de 18? 🙈', 'só falta isso, amor: vc é maior de 18? 😘', 'me responde rapidinho: tem 18 ou mais? 🤭'];
+const AD_OPENER = /quero ver (o |seu |teu )?conte[uú]do/i;
+const OPENER_GREET = ['oii{n} 😏', 'oiee{n}, chegou na hora certa 🙈', 'aaa oi{n} 😘', 'oi oi{n} 🤭', 'eii{n}, que bom que vc veio 😈', 'oi lindo{n} 💋', 'opa{n} 😏 bem-vindo'];
+const OPENER_TEASE = ['então toma um gostinho do que eu guardo… 🙈', 'separei uma coisinha pra vc ver primeiro 😏', 'olha só isso aqui… é só uma amostrinha 🔥', 'vou te mostrar um pouquinho, mas só pra vc hein 😘', 'pega essa prévia pra vc sentir o clima 😈'];
+const OPENER_NOPREV = ['tenho umas coisinhas guardadas que vc vai amar… quer que eu te conte? 😏', 'quer saber o que tem no meu cantinho? 🙈'];
 const PREVIEW_INTRO = ['Então toma, só pra você 🙈', 'então olha… é só pra vc, hein 😏', 'ok, toma um gostinho 😘', 'aqui ó… não mostra pra ninguém 🤭', 'prontinho, só pra vc 🔥'];
 const STATED_ADULT = /(tenho\s+(1[89]|[2-9]\d)\s*(anos)?\b|^\s*(1[89]|[2-9]\d)\s*anos?\s*[.!]*\s*$|sou maior( de idade)?\b|\bsou de maior\b)/i;
 const STATED_MINOR = /(tenho\s+(1[0-7])\s*(anos)?\b|\b(1[0-7])\s*anos\b|sou menor( de idade)?\b|menor de idade)/i;
@@ -520,6 +524,26 @@ export class Agent {
     this.busy.add(jid);
     try {
       const chat = this.store.getChat(jid);
+      // Primeira mensagem do anúncio ("quero ver o conteúdo"): resposta pronta + prévia, sem gastar IA no pico.
+      {
+        const userMsgs = chat.history.filter((m) => m.role === 'user');
+        const botMsgs = chat.history.filter((m) => m.role === 'assistant' && !m.content.startsWith('['));
+        const first = userMsgs.map((m) => m.content).join(' ');
+        if (!botMsgs.length && AD_OPENER.test(first) && chat.age === 'ok') {
+          const pid = this.previewFor(chat);
+          const name = (chat.name || '').split(/\s+/)[0];
+          const nm = name && /^[A-Za-zÀ-ú]{3,}$/.test(name) ? ` ${name[0].toUpperCase()}${name.slice(1).toLowerCase()}` : '';
+          const g = pickOne(OPENER_GREET).replace('{n}', nm);
+          const t = pid ? pickOne(OPENER_TEASE) : pickOne(OPENER_NOPREV);
+          await this.typeAndSend(jid, g, true);
+          await this.typeAndSend(jid, t, false);
+          this.store.pushHistory(jid, 'assistant', `${g}\n\n${t}`, this.cfg.historyLimit);
+          this.store.updateChat(jid, { fase: 'desejo', interesse: Math.max(chat.interesse || 0, 7) }, false);
+          if (pid) { try { await this.sendPreview(jid, pid); } catch (e) { this.log('⚠️  Falha ao enviar prévia:', e.message); } }
+          this.log(`⚡ Resposta rápida (anúncio) para ${this.label(chat, jid)}${pid ? ' + prévia' : ''}`);
+          return;
+        }
+      }
       // Ele disse "sim/pode/manda" logo depois da oferta: gera o Pix na hora, sem depender da IA.
       {
         const lastUser = chat.history.at(-1)?.role === 'user' ? chat.history.at(-1).content : '';

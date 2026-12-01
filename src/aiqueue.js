@@ -57,7 +57,7 @@ class Scheduler {
    * Enfileira uma tarefa. task(provider) deve chamar a IA e devolver o resultado.
    * @returns {Promise<any>}
    */
-  run(task, { providers, est, priority = PRIORITY.reply, maxWaitMs = 8 * 60_000 }) {
+  run(task, { providers, est, priority = PRIORITY.reply, maxWaitMs = 25 * 60_000 }) {
     return new Promise((resolve, reject) => {
       this.queue.push({ task, providers, est, priority, resolve, reject, seq: this.seq++, created: Date.now(), attempts: 0, maxWaitMs });
       this.queue.sort((a, b) => a.priority - b.priority || a.seq - b.seq);
