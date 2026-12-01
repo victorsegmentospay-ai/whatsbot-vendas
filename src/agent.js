@@ -55,6 +55,7 @@ const AGE_ASK_AGAIN = ['me confirma só isso que eu já continuo: você tem mais
 const AD_OPENER = /quero ver (o |seu |teu )?conte[uú]do/i;
 const OPENER_GREET = ['oii{n} 😏', 'oiee{n}, chegou na hora certa 🙈', 'aaa oi{n} 😘', 'oi oi{n} 🤭', 'eii{n}, que bom que vc veio 😈', 'oi lindo{n} 💋', 'opa{n} 😏 bem-vindo'];
 const OPENER_TEASE = ['então toma um gostinho do que eu guardo… 🙈', 'separei uma coisinha pra vc ver primeiro 😏', 'olha só isso aqui… é só uma amostrinha 🔥', 'vou te mostrar um pouquinho, mas só pra vc hein 😘', 'pega essa prévia pra vc sentir o clima 😈'];
+const OPENER_INVITE = ['quer ver uma coisinha que eu separei pra vc? 😏', 'tô com uma coisa aqui que vc vai gostar… quer ver? 🙈', 'quer que eu te mostre um gostinho do meu conteúdo? 😘', 'posso te mandar uma amostrinha? 🔥', 'quer ver o que eu ando gravando? 😈'];
 const OPENER_NOPREV = ['tenho umas coisinhas guardadas que vc vai amar… quer que eu te conte? 😏', 'quer saber o que tem no meu cantinho? 🙈'];
 const PREVIEW_INTRO = ['Então toma, só pra você 🙈', 'então olha… é só pra vc, hein 😏', 'ok, toma um gostinho 😘', 'aqui ó… não mostra pra ninguém 🤭', 'prontinho, só pra vc 🔥'];
 const STATED_ADULT = /(tenho\s+(1[89]|[2-9]\d)\s*(anos)?\b|^\s*(1[89]|[2-9]\d)\s*anos?\s*[.!]*\s*$|sou maior( de idade)?\b|\bsou de maior\b)/i;
@@ -529,6 +530,33 @@ export class Agent {
         const userMsgs = chat.history.filter((m) => m.role === 'user');
         const botMsgs = chat.history.filter((m) => m.role === 'assistant' && !m.content.startsWith('['));
         const first = userMsgs.map((m) => m.content).join(' ');
+        // lead novo com "oi/olá": saudação + convite, sem IA
+        if (!botMsgs.length && !AD_OPENER.test(first) && chat.age === 'ok' && first.replace(/\(confirmei[^)]*\)/g, '').trim().length <= 40 && !/\?/.test(first)) {
+          const name = (chat.name || '').split(/\s+/)[0];
+          const nm = name && /^[A-Za-zÀ-ú]{3,}$/.test(name) ? ` ${name[0].toUpperCase()}${name.slice(1).toLowerCase()}` : '';
+          const g = pickOne(OPENER_GREET).replace('{n}', nm);
+          const t = pickOne(OPENER_INVITE);
+          await this.typeAndSend(jid, g, true);
+          await this.typeAndSend(jid, t, false);
+          this.store.pushHistory(jid, 'assistant', `${g}\n\n${t}`, this.cfg.historyLimit);
+          this.store.updateChat(jid, { fase: 'desejo', teased: true }, false);
+          this.log(`⚡ Resposta rápida (saudação) para ${this.label(chat, jid)}`);
+          return;
+        }
+        // respondeu "sim" ao convite: manda a prévia, sem IA
+        const lastU = chat.history.at(-1)?.role === 'user' ? chat.history.at(-1).content.trim() : '';
+        if (chat.teased && botMsgs.length === 1 && YES_BUY.test(lastU) && chat.age === 'ok') {
+          const pid = this.previewFor(chat);
+          if (pid) {
+            const intro = pickOne(PREVIEW_INTRO);
+            await this.typeAndSend(jid, intro, true);
+            this.store.pushHistory(jid, 'assistant', intro, this.cfg.historyLimit);
+            this.store.updateChat(jid, { teased: false, interesse: Math.max(chat.interesse || 0, 7) }, false);
+            try { await this.sendPreview(jid, pid); } catch (e) { this.log('⚠️  Falha ao enviar prévia:', e.message); }
+            this.log(`⚡ Resposta rápida (convite aceito) para ${this.label(chat, jid)} + prévia`);
+            return;
+          }
+        }
         if (!botMsgs.length && AD_OPENER.test(first) && chat.age === 'ok') {
           const pid = this.previewFor(chat);
           const name = (chat.name || '').split(/\s+/)[0];
