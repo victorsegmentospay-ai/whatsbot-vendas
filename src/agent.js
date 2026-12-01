@@ -14,7 +14,9 @@ import makeWASocket, {
   isJidStatusBroadcast,
   jidNormalizedUser,
   useMultiFileAuthState,
+  downloadMediaMessage,
 } from '@whiskeysockets/baileys';
+import { transcribeAudio } from './transcribe.js';
 import { makeConfig, setting, isWithinWorkHours, AGENT_FIELDS } from './config.js';
 import { generateReply } from './ai.js';
 import { getPlan, brl, plansForPrompt, minPrice, loadPlans, mimoMin } from './plans.js';
@@ -626,6 +628,21 @@ export class Agent {
     }
   }
 
+  /** Baixa o áudio do lead e transcreve; devolve o texto marcado com 🎤 (ou um aviso para a IA). */
+  async hearAudio(msg, jid) {
+    try {
+      const inner = msg.message?.ephemeralMessage?.message || msg.message?.viewOnceMessage?.message || msg.message?.viewOnceMessageV2?.message || msg.message;
+      const a = inner?.audioMessage;
+      const buf = await downloadMediaMessage(msg, 'buffer', {}, { logger: pino({ level: 'silent' }), reuploadRequest: this.sock.updateMediaMessage });
+      const t = await transcribeAudio(buf, a?.mimetype || 'audio/ogg');
+      this.log(`🎤 Áudio de ${msg.pushName || jid} (${a?.seconds || '?'}s) transcrito: ${t.slice(0, 80).replace(/\d[\d.\-\/ ]{9,}\d/g, '[número oculto]') || '(sem fala)'}`);
+      return /[a-zà-ú0-9]/i.test(t) ? `🎤 ${t}` : '[áudio sem fala que dê para entender]';
+    } catch (e) {
+      this.log(`⚠️  Não consegui ouvir o áudio de ${msg.pushName || jid}: ${e.message}`);
+      return '[áudio que não consegui ouvir]';
+    }
+  }
+
   async handleOwnMessage(msg, jid, text) {
     if (this.botSentIds.has(msg.key.id)) return;
     const cmd = (text || '').trim().toLowerCase();
@@ -648,7 +665,7 @@ export class Agent {
       const jid = msg.key.remoteJid;
       if (ignoredJid(jid)) continue;
       const ts = Number(msg.messageTimestamp) || 0;
-      const text = extractText(msg);
+      let text = extractText(msg);
       const offline = ts < this.startTs - 30; // chegou enquanto o bot estava desligado/sem conexão
 
       if (msg.key.fromMe) { if (!offline) await this.handleOwnMessage(msg, jid, text); continue; }
@@ -656,6 +673,7 @@ export class Agent {
       if (ts < Date.now() / 1000 - CATCHUP_SECONDS) continue;
       if (!['notify', 'append'].includes(type) || !text) continue;
       if (AUTOMATED.test(text) && !this.store.allChats()[jid]?.history?.length) continue; // SMS de código etc.
+      if (text === '[áudio]') text = await this.hearAudio(msg, jid);
       if (!this.cfg.active) continue;
       {
         const c0 = this.store.getChat(jid);
